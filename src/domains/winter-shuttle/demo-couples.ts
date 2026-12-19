@@ -1,7 +1,8 @@
-import { DEMO_SEED_ORNAMENTS, pickCouples, type Rider } from "../../lib/couples";
+import { demoRoster } from "./demo-roster";
+import { pickCouples } from "../../lib/couples";
 import { validConfig } from "../../lib/sleigh-config";
 
-export function demoCouples(gender: unknown, age: unknown, config: unknown) {
+export function demoCouples(gender: unknown, age: unknown, config: unknown, trip = "demo") {
   if (
     (gender !== "male" && gender !== "female") ||
     typeof age !== "number" ||
@@ -11,12 +12,7 @@ export function demoCouples(gender: unknown, age: unknown, config: unknown) {
     !validConfig(config)
   )
     return null;
-  const riders: Rider[] = [];
-  for (const sex of ["female", "male"] as const) {
-    DEMO_SEED_ORNAMENTS[sex].slice(0, sex === gender ? 4 : 5).forEach((ornaments, i) => {
-      riders.push({ id: sex + i, gender: sex, age: 28, ornaments });
-    });
-  }
+  const riders = demoRoster(trip, gender);
   riders.push({ id: "me", gender, age, ornaments: config.map(({ id }) => id) });
   return pickCouples(riders).couples;
 }

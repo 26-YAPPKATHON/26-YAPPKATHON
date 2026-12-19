@@ -21,8 +21,16 @@ try {
     p.on("pageerror", (e) => console.log(e.message));
     try {
       await p.goto(origin);
+      const initial = p.getByText("남 4/5 여 4/5", { exact: true }).first();
+      await initial.waitFor();
+      await p
+        .getByText(/가상 참가자/)
+        .first()
+        .waitFor();
       await p.getByRole("heading", { name: "천안세계크리스마스축제", exact: true }).first().click();
+      await initial.waitFor();
       await click("참여하기");
+      await click("건너뛰기");
       await click(gender);
       await p.locator("#guest-age").fill("30");
       await p
@@ -32,7 +40,14 @@ try {
       await p.locator('input[name="pickup"]').first().check();
       await click("다음");
       await click("보증금 10,000원 결제 체험");
+      const joined = p.getByText(gender === "남성" ? "남 마감 여 4/5" : "남 4/5 여 마감", {
+        exact: true,
+      });
+      await joined.waitFor();
+      await p.reload();
+      await joined.waitFor();
       await click("모집 완료 체험");
+      await p.getByText("남 마감 여 마감", { exact: true }).waitFor();
       await click("배차 체험");
       const pay = p.getByRole("button", { name: /잔금 .*결제 체험/ });
       await p.getByText(/내 썰매를 꾸미고 제출하면/).waitFor();
@@ -75,6 +90,14 @@ try {
         .getByText("내 자리")
         .waitFor();
       assert.equal(await p.locator("[data-seat].bg-muted").count(), 9);
+      await p.reload();
+      await p
+        .locator('[data-seat="' + seat + '"]')
+        .getByText("내 자리")
+        .waitFor();
+      await p.goBack();
+      await p.getByRole("dialog").waitFor({ state: "hidden" });
+      await p.getByText(seat, { exact: true }).waitFor();
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       console.log(origin, gender, seat, "PASS");
     } catch (e) {

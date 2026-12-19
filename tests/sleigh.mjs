@@ -26,6 +26,7 @@ async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
+  await click(p, "건너뛰기");
   const probe =
     title === "담양 산타축제" && p.viewportSize().width === 390
       ? await p.context().newPage()
@@ -55,7 +56,7 @@ const save = (p) => click(p, "썰매 제출하기");
 const saved = (p) => p.getByRole("heading", { name: "내 썰매를 제출했어요" }).waitFor();
 try {
   const a = await open();
-  await a.goto(origin);
+  await a.goto(origin + "/?panel=preview");
   await click(a, "탑승권");
   await click(a, "확정 후");
   await a.getByText(/화면 미리보기/).waitFor();

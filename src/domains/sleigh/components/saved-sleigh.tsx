@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
-import Scene from "./scene";
+import Scene from "@/components/sleigh/scene";
 
 import { useEffect, useState } from "react";
 import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { submitSleigh } from "../actions";
 import { type Config } from "../constants";
 
-import Studio from "./sleigh-app";
+import Studio from "@/components/sleigh/sleigh-app";
 export default function SavedSleigh({
   trip,
   entry,
@@ -102,6 +102,9 @@ export default function SavedSleigh({
           <p className="mt-2 text-sm text-content-subtle">제출한 썰매는 수정할 수 없어요.</p>
           {notice && <p className="mt-1 text-sm text-content-subtle">{notice}</p>}
           <Scene config={saved} />
+          <Link href="/" className="block py-4 text-center font-semibold text-primary">
+            내 여정에서 다음 단계 확인
+          </Link>
         </section>
       )}
       <p role="status" className="px-section text-sm text-destructive">
