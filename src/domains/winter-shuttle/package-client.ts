@@ -1,4 +1,7 @@
 "use client";
+import { readDraft } from "@/lib/sleigh-draft";
+import { validConfig, type Config } from "@/lib/sleigh-config";
+import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { recruitDemoGuests } from "./demo-recruitment";
 import { demoPayment } from "./demo-payment";
 import { vacancies } from "../../lib/recruitment.mjs";
@@ -29,6 +32,7 @@ export type PackageCommand =
   | { kind: "experience"; trip: string; step: "fill" | "dispatch" }
   | {
       kind: "deposit";
+      config: Config;
       trip: string;
       stop: string;
       key: string;
@@ -163,6 +167,13 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
             s.people.some((p) => p.id === sessionData.user && p.guest),
             "비회원 로그인을 먼저 해 주세요.",
           );
+          const draft = readDraft(command.trip, sessionData.user);
+          ensure(
+            draft.complete &&
+              validConfig(command.config) &&
+              JSON.stringify(draft.config) === JSON.stringify(command.config),
+            "이 여행의 썰매를 먼저 완성해 주세요.",
+          );
           depositPayment(
             s,
             sessionData.user || "",
@@ -172,6 +183,12 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
             command.success,
             command.quantity ?? 1,
           );
+          if (command.success) {
+            const entry = active(s, command.trip).find((e) => e.user === sessionData.user);
+            ensure(entry, "본인 신청을 확인해 주세요.");
+            const saved = await submission(submissionKey(command.trip, entry.id), draft.config);
+            ensure(saved, "썰매를 저장하지 못했어요.");
+          }
           message = command.success
             ? "테스트 보증금 결제가 승인됐어요."
             : "테스트 결제에 실패했어요. 인원은 늘지 않았어요.";

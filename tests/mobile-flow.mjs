@@ -23,7 +23,9 @@ try {
       await dialog.getByRole("button", { name: "비회원 로그인", exact: true }).click();
     };
     try {
-      await p.goto(origin + "/prototype");
+      assert.equal((await p.goto(origin + "/prototype")).status(), 200);
+      await p.waitForLoadState("networkidle");
+      await click("버스 소개팅 시작하기");
       await click("Noël, Solo 소개");
       await click("겨울 여행 찾기");
       if (width === 430) {
@@ -41,8 +43,12 @@ try {
       assert.equal(await search.inputValue(), "삼거리");
       await card.click();
       await click("참여하기");
+      assert.equal(await button("건너뛰기").count(), 0);
+      assert.ok(await button("완성하고 신청하기").isDisabled());
+      await p.getByText("서로의 취향이 만나는 크리스마스", { exact: true }).waitFor();
       await click("금색 공");
       await click("선택 삭제");
+      assert.ok(await button("완성하고 신청하기").isDisabled());
       await click("솔방울");
       await click("초기화");
       assert.ok(await button("완성하고 신청하기").isDisabled());
@@ -57,10 +63,10 @@ try {
       await p.waitForTimeout(300);
       if (width === 390 && process.env.CAPTURE_DIR)
         await p.screenshot({ path: process.env.CAPTURE_DIR + "/studio-390.png" });
-      await click(width === 360 ? "건너뛰기" : "완성하고 신청하기");
+      await click("완성하고 신청하기");
       await p.goBack();
       await p.getByText("장식 1개").waitFor();
-      await click(width === 360 ? "건너뛰기" : "완성하고 신청하기");
+      await click("완성하고 신청하기");
       if (width !== 430) await login(width === 360 ? 19 : 30);
       if (width === 360) {
         await dialog.getByText(/만 20~39세/).waitFor();

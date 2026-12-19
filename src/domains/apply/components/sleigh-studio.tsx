@@ -33,20 +33,6 @@ export function SleighStudio({ tripId }: { tripId: string }) {
       draft={{
         trip: tripId,
         back: () => router.push(routes.trip(tripId)),
-        title: (
-          <>
-            서로의 취향이 만나는
-            <br />
-            크리스마스
-          </>
-        ),
-        description: (
-          <>
-            좋아하는 오너먼트로 나만의 썰매를 꾸며 보세요
-            <br />
-            나와 닮은 취향의 누군가가 옆자리에 찾아와요
-          </>
-        ),
       }}
       onHang={(config) => {
         saveDraft(tripId, config, true);

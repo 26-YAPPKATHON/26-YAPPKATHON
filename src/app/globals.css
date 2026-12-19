@@ -391,3 +391,83 @@
     border-radius: 999px;
   }
 }
+
+@keyframes noel-snowfall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12vh, 0) rotate(0deg);
+  }
+  12% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0.15;
+    transform: translate3d(var(--snow-drift), 112vh, 0) rotate(180deg);
+  }
+}
+
+@utility snowfall {
+  & > span {
+    position: absolute;
+    top: -12%;
+    left: var(--snow-left);
+    width: var(--snow-size);
+    aspect-ratio: 1;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--color-white);
+    box-shadow: 0 0 8px var(--card);
+    animation: noel-snowfall var(--snow-duration) linear infinite;
+    animation-delay: var(--snow-delay);
+  }
+
+  & > span:nth-child(6n + 1) {
+    --snow-left: 7%;
+    --snow-size: 7px;
+    --snow-duration: 9s;
+    --snow-delay: -2s;
+    --snow-drift: 24px;
+  }
+  & > span:nth-child(6n + 2) {
+    --snow-left: 23%;
+    --snow-size: 4px;
+    --snow-duration: 12s;
+    --snow-delay: -7s;
+    --snow-drift: -18px;
+  }
+  & > span:nth-child(6n + 3) {
+    --snow-left: 42%;
+    --snow-size: 9px;
+    --snow-duration: 14s;
+    --snow-delay: -4s;
+    --snow-drift: 15px;
+  }
+  & > span:nth-child(6n + 4) {
+    --snow-left: 61%;
+    --snow-size: 5px;
+    --snow-duration: 10s;
+    --snow-delay: -8s;
+    --snow-drift: -22px;
+  }
+  & > span:nth-child(6n + 5) {
+    --snow-left: 78%;
+    --snow-size: 8px;
+    --snow-duration: 13s;
+    --snow-delay: -5s;
+    --snow-drift: 20px;
+  }
+  & > span:nth-child(6n) {
+    --snow-left: 93%;
+    --snow-size: 4px;
+    --snow-duration: 11s;
+    --snow-delay: -9s;
+    --snow-drift: -14px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & > span {
+      animation: none;
+      opacity: 0.45;
+    }
+  }
+}
