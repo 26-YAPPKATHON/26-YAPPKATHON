@@ -4,9 +4,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * 디자인 토큰: shadcn/ui 테마 변수(:root, .dark)를 쓴다.
+ * 디자인 토큰: Noël, Solo 디자인 시안(와인 · 올리브 · 크림)을 shadcn/ui 테마 변수에 연결한다.
  * Tailwind 기본 팔레트는 지워서, 아래 변수에 연결된 색(bg-primary, text-muted-foreground …)만 쓸 수 있다.
- * 색을 바꿀 때는 :root와 .dark의 값만 고친다.
+ * 색을 바꿀 때는 :root와 .dark의 값만 고친다. 표와 사용처는 docs/frontend-design-system.md.
  */
 @theme {
   --spacing-safe-top: env(safe-area-inset-top, 0px);
@@ -14,11 +14,36 @@
   --color-*: initial;
   --color-white: #ffffff;
   --color-black: #000000;
-  --font-sans: var(--font-pretendard), system-ui, -apple-system, sans-serif;
+  --font-sans:
+    var(--font-plex-kr), var(--font-pretendard), "Apple SD Gothic Neo", system-ui, sans-serif;
+  /* 축제 이름, 탑승권 제목 같은 장식용 세리프. 본문에는 쓰지 않는다. */
+  --font-display: var(--font-diphylleia), var(--font-plex-kr), serif;
+
+  /* 타이포 스케일 (시안 390px 기준) */
+  --text-display: 2.125rem;
+  --text-display--line-height: 1.28;
+  --text-display--font-weight: 700;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.35;
+  --text-title--font-weight: 700;
+  --text-heading: 1.1875rem;
+  --text-heading--line-height: 1.4;
+  --text-heading--font-weight: 700;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.55;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.4;
+  --tracking-body: -0.025em;
+  --tracking-title: -0.055em;
+
+  /* 그림자: 따뜻한 갈색 계열로 아주 옅게 */
+  --shadow-card: 0 5px 16px rgb(69 54 42 / 4%);
+  --shadow-cta: 0 4px 10px rgb(120 33 30 / 13%);
+  --shadow-bar: 0 -6px 20px rgb(73 50 34 / 3%);
 }
 
 @theme inline {
-  /* SEED semantic roles, mapped to existing brand-compatible shadcn tokens. */
+  /* SEED 의미 역할. 기존 화면이 쓰므로 유지한다. */
   --color-content: var(--card-foreground);
   --color-content-subtle: var(--muted-foreground);
   --color-content-disabled: var(--ring);
@@ -26,21 +51,26 @@
   --color-surface: var(--card);
   --color-focus-ring: var(--primary);
   --spacing-control-medium: 2.75rem;
+  --spacing-cta: 3.25rem;
+  --spacing-app-bar: 4rem;
   --spacing-tab: 0.625rem;
   --spacing-control: 0.375rem;
   --spacing-section: 1rem;
+  --spacing-page: 1.25rem;
+  --container-app: 30rem;
   --text-label: 1rem;
   --text-label--line-height: 1.5rem;
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.125rem;
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  /* 기준 14px: 입력 12, 버튼·칩 14, 카드 18, 큰 패널 22 */
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 18px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -60,6 +90,16 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ticket: var(--ticket);
+  --color-ticket-foreground: var(--ticket-foreground);
+  /* 브랜드 보조색 */
+  --color-olive: var(--olive);
+  --color-olive-foreground: var(--olive-foreground);
+  --color-olive-soft: var(--olive-soft);
+  --color-cinnamon: var(--cinnamon);
+  --color-cinnamon-soft: var(--cinnamon-soft);
+  --color-wine-soft: var(--wine-soft);
+  --color-pine: var(--pine);
+  --color-pine-foreground: var(--pine-foreground);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -75,79 +115,112 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 :root {
-  --radius: 0.75rem;
-  --ticket: #173959;
-  --background: #ffffff;
-  --foreground: #162d49;
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #155aa8;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: #eaf5ff;
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: #ff553a;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.875rem;
+  /* 종이(paper) 바탕, 잉크 글자 */
+  --background: #faf7f2;
+  --foreground: #302823;
+  --card: #fffcf8;
+  --card-foreground: #302823;
+  --popover: #fffcf8;
+  --popover-foreground: #302823;
+  /* 와인: 주요 버튼, 제목, 선택 강조 (흰 글자 대비 9.9:1) */
+  --primary: #78211e;
+  --primary-foreground: #fff9f1;
+  /* 크림: 안내 상자, 섹션 바탕 */
+  --secondary: #f0e6d8;
+  --secondary-foreground: #302823;
+  --muted: #f0e6d8;
+  --muted-foreground: #6e6259;
+  /* 올리브 틴트: 상태 배지, hover */
+  --accent: #e5e7da;
+  --accent-foreground: #4f5543;
+  --destructive: #b00020;
+  --border: #e5d9c9;
+  --input: #cdbdaa;
+  --ring: #bb9771;
+  /* 올리브: 선택된 칩, 진행 막대, 단계 번호, 탑승권 바탕 */
+  --olive: #616852;
+  --olive-foreground: #fff8ee;
+  --olive-soft: #e5e7da;
+  /* 시나몬: 점선 테두리, 포커스 링 */
+  --cinnamon: #bb9771;
+  --cinnamon-soft: #f5ebdd;
+  /* 와인 틴트: '미정' 같은 주의 태그 */
+  --wine-soft: #f3e2d8;
+  /* 파인: 예외 상황 화면의 주요 버튼 */
+  --pine: #25473d;
+  --pine-foreground: #fff9f1;
+  --ticket: #616852;
+  --ticket-foreground: #fff8ee;
+  --chart-1: #78211e;
+  --chart-2: #616852;
+  --chart-3: #bb9771;
+  --chart-4: #beb3ac;
+  --chart-5: #d8c8b8;
+  --sidebar: #faf7f2;
+  --sidebar-foreground: #302823;
+  --sidebar-primary: #78211e;
+  --sidebar-primary-foreground: #fff9f1;
+  --sidebar-accent: #e5e7da;
+  --sidebar-accent-foreground: #4f5543;
+  --sidebar-border: #e5d9c9;
+  --sidebar-ring: #bb9771;
 }
+/* 시안에는 다크 모드가 없다. 같은 색상 관계를 어두운 바탕으로 옮긴 값이며 검증하지 않았다. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #1f1a17;
+  --foreground: #f3ece4;
+  --card: #2a2420;
+  --card-foreground: #f3ece4;
+  --popover: #2a2420;
+  --popover-foreground: #f3ece4;
+  --primary: #d9867d;
+  --primary-foreground: #2a1210;
+  --secondary: #3a322c;
+  --secondary-foreground: #f3ece4;
+  --muted: #3a322c;
+  --muted-foreground: #bfb2a6;
+  --accent: #3b3f31;
+  --accent-foreground: #dfe3cf;
+  --destructive: #ff6b7d;
+  --border: rgb(255 248 238 / 12%);
+  --input: rgb(255 248 238 / 18%);
+  --ring: #bb9771;
+  --olive: #9aa384;
+  --olive-foreground: #1f1a17;
+  --olive-soft: #3b3f31;
+  --cinnamon: #c9a983;
+  --cinnamon-soft: #3d3226;
+  --wine-soft: #4a2622;
+  --pine: #6f9c8c;
+  --pine-foreground: #10201b;
+  --ticket: #4a503e;
+  --ticket-foreground: #fff8ee;
+  --chart-1: #d9867d;
+  --chart-2: #9aa384;
+  --chart-3: #c9a983;
+  --chart-4: #beb3ac;
+  --chart-5: #d8c8b8;
+  --sidebar: #2a2420;
+  --sidebar-foreground: #f3ece4;
+  --sidebar-primary: #d9867d;
+  --sidebar-primary-foreground: #2a1210;
+  --sidebar-accent: #3b3f31;
+  --sidebar-accent-foreground: #dfe3cf;
+  --sidebar-border: rgb(255 248 238 / 12%);
+  --sidebar-ring: #bb9771;
 }
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background tracking-body break-keep text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply tracking-title;
   }
 }
 
@@ -178,11 +251,11 @@
     background: var(--border);
   }
   &::-webkit-progress-value {
-    background: var(--primary);
+    background: var(--olive);
     border-radius: 999px;
   }
   &::-moz-progress-bar {
-    background: var(--primary);
+    background: var(--olive);
     border-radius: 999px;
   }
 }

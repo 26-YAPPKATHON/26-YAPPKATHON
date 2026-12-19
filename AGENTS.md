@@ -31,7 +31,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · shadcn/ui (R
 - Tailwind 클래스만 쓴다. 색은 `src/app/globals.css`의 shadcn 변수(`bg-primary`, `text-muted-foreground`, `border-border` …)만 쓸 수 있고, 없는 클래스는 lint 에러다.
 - 임의 값(`bg-[#123456]`)은 lint 에러다. 색을 바꾸려면 `globals.css`의 `:root`, `.dark` 값을 고친다.
 - 컴포넌트는 먼저 shadcn에서 가져온다: `pnpm dlx shadcn@latest add <이름>`. `src/components/ui`는 생성된 원본이라 lint에서 제외된다. 고쳐 써도 되지만 직접 새로 만들지 않는다.
-- 폰트는 Pretendard(`font-sans`)다.
+- 폰트는 본문 IBM Plex Sans KR(`font-sans`, 대체 Pretendard), 장식 Diphylleia(`font-display`)다. 토큰과 컴포넌트는 `docs/frontend-design-system.md`, 견본은 `/design-system`.
 
 ## 폴더
 
