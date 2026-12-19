@@ -101,11 +101,11 @@ export default function WinterShuttle() {
       ? !bookings.some((b) => b.festival === f.id && b.phase === 3)
       : f.tag === filter);
   return (
-    <div className="flex h-dvh items-center justify-center bg-muted sm:py-4">
+    <div className="flex h-dvh items-center justify-center bg-muted">
       <div
         ref={setFrame}
         data-testid="phone-frame"
-        className="relative flex h-full w-full max-w-md transform flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:shadow-lg"
+        className="relative flex h-full w-full max-w-120 transform flex-col overflow-hidden bg-background pt-safe-top"
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
           {selected ? (
@@ -127,16 +127,13 @@ export default function WinterShuttle() {
               눈길
             </button>
           )}
-          <span className="text-xs text-muted-foreground">겨울 셔틀 / DEMO</span>
+          <span className="text-xs text-muted-foreground">겨울 셔틀</span>
         </header>
         <div
           ref={scrollRef}
           data-testid="phone-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <p className="bg-muted px-4 py-2 text-xs text-muted-foreground">
-            로컬 시연입니다. 실제 예약, 결제와 배차는 없습니다.
-          </p>
           {notice && (
             <p role="status" className="p-4 text-sm">
               {notice}
@@ -208,9 +205,6 @@ export default function WinterShuttle() {
                       : `1명부터 모집을 시작해요. 기준 ${DEMO.threshold}명`}
                   </p>
                 </div>
-                <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-                  예상 요금과 일정은 가상 예시입니다. 참여는 무료이며 실제 셔틀이 운행되지 않습니다.
-                </p>
               </section>
             </>
           ) : tab === "explore" ? (
@@ -229,7 +223,6 @@ export default function WinterShuttle() {
               <section className="py-7">
                 <div className="mb-4 flex items-center justify-between px-4">
                   <h1 className="text-lg font-bold">이번 겨울 추천 셔틀</h1>
-                  <span className="text-xs text-muted-foreground">가상 행사</span>
                 </div>
                 <div className="flex snap-x gap-3 overflow-x-auto px-4 pb-2">
                   {FESTIVALS.map((f, i) => (
@@ -284,7 +277,7 @@ export default function WinterShuttle() {
               </h1>
               <p className="mb-5 text-sm text-muted-foreground">
                 {tab === "tickets"
-                  ? "확정된 시연 여정을 확인해 주세요."
+                  ? "확정된 여정을 확인해 주세요."
                   : "모집부터 탑승 확정까지 확인해 주세요."}
               </p>
               {(tab === "tickets" ? bookings.filter((b) => b.phase === 3) : bookings).length ===
@@ -370,10 +363,10 @@ export default function WinterShuttle() {
                         </ol>
                         <Button className="h-12 w-full" onClick={() => advance(b.festival)}>
                           {b.phase === 0
-                            ? "동행 7명 추가하기 (시연)"
+                            ? "동행 7명 추가하기"
                             : b.phase === 1
-                              ? "가상 기사 연결하기"
-                              : "탑승 확정하기 (시연)"}
+                              ? "기사 연결하기"
+                              : "탑승 확정하기"}
                         </Button>
                       </MobileCard>
                     );
@@ -382,21 +375,21 @@ export default function WinterShuttle() {
             </section>
           )}
           <footer className="mt-8 border-t px-4 py-6 text-xs text-muted-foreground">
-            <p>눈길 / 겨울 축제 셔틀 모바일 목업</p>
-            <p className="mt-2">축제와 운행 정보는 모두 가상 예시입니다.</p>
+            <p>눈길 / 겨울 축제 셔틀</p>
+
             <Button
               size="sm"
               variant="ghost"
               className="mt-3"
               onClick={() => {
-                if (window.confirm("저장한 모든 시연 여정을 지우고 처음부터 시작할까요?")) {
+                if (window.confirm("저장한 모든 여정을 지우고 처음부터 시작할까요?")) {
                   save([]);
                   navigate("explore");
                 }
               }}
             >
               <RotateCcw />
-              시연 재시작
+              초기화
             </Button>
           </footer>
         </div>
@@ -415,7 +408,10 @@ export default function WinterShuttle() {
             </Button>
           </div>
         )}
-        <nav aria-label="주 메뉴" className="grid h-16 shrink-0 grid-cols-3 border-t bg-background">
+        <nav
+          aria-label="주 메뉴"
+          className="box-content grid h-16 shrink-0 grid-cols-3 border-t bg-background pb-safe-bottom"
+        >
           {[
             { id: "explore", label: "축제 탐색", Icon: Compass },
             { id: "journey", label: "내 여정", Icon: BusFront },

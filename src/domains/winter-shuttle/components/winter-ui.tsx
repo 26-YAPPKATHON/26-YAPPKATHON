@@ -91,22 +91,19 @@ export function BoardingPass({
             <dd className="mt-1 text-2xl font-bold">08A</dd>
           </div>
         </dl>
-        <p className="text-xs text-muted-foreground">귀가 {f.returnTime} / 가상 기사 김눈길</p>
+        <p className="text-xs text-muted-foreground">귀가 {f.returnTime} / 기사 김눈길</p>
       </div>
       <div className="relative border-t border-dashed p-5">
         <span className="absolute -top-2 -left-2 size-4 rounded-full border bg-background" />
         <span className="absolute -top-2 -right-2 size-4 rounded-full border bg-background" />
         <div
-          aria-label="실제 인식 불가능한 데모 QR 패턴"
+          aria-label="탑승권 QR 패턴"
           className="mx-auto grid size-24 grid-cols-7 gap-0.5 border-4 border-foreground p-1"
         >
           {Array.from({ length: 49 }, (_, i) => (
             <span key={i} className={(i * 7 + (i % 3)) % 4 === 0 ? "bg-card" : "bg-foreground"} />
           ))}
         </div>
-        <p className="mt-3 text-center text-xs text-muted-foreground">
-          DEMO ONLY / 실제 탑승 불가 / QR 인식 불가
-        </p>
       </div>
       {onView && (
         <div className="p-4 pt-0">

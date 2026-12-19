@@ -9,6 +9,8 @@
  * 색을 바꿀 때는 :root와 .dark의 값만 고친다.
  */
 @theme {
+  --spacing-safe-top: env(safe-area-inset-top, 0px);
+  --spacing-safe-bottom: env(safe-area-inset-bottom, 0px);
   --color-*: initial;
   --color-white: #ffffff;
   --color-black: #000000;
@@ -130,5 +132,15 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  :is(button, a[href], [role="button"], [role="tab"]) {
+    cursor: pointer;
+  }
+  :is(button:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+    pointer-events: auto;
   }
 }
