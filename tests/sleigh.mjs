@@ -36,7 +36,8 @@ async function apply(p, title = "담양 산타축제") {
   await p.locator("#guest-age").fill("30");
   await p.getByRole("dialog").getByRole("button", { name: "비회원 로그인", exact: true }).click();
   await p.locator('input[name="pickup"]').first().check();
-  await click(p, "다음");
+  await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+  await click(p, "보증금 결제하기");
   if (probe) {
     await blocked(probe);
     await click(p, "결제 실패 체험");
@@ -47,7 +48,7 @@ async function apply(p, title = "담양 산타축제") {
     await blocked(probe);
     await probe.close();
   }
-  await click(p, "보증금 10,000원 결제 체험");
+  await click(p, probe ? "보증금 결제 다시 시도" : "보증금 10,000원 결제 체험");
   await p.getByRole("link", { name: "내 썰매 꾸미기" }).click();
   await button(p, "금색 공").waitFor();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
