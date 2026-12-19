@@ -23,6 +23,7 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: node --test tests/naver-maps.test.mjs
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1

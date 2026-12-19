@@ -1,3 +1,7 @@
 [tools]
 node = "26"
 pnpm = "12"
+
+# nvm 등에서 앞에 둔 Node보다 이 저장소의 도구를 우선한다.
+[settings]
+activate_aggressive = true
