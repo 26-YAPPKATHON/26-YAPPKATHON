@@ -355,3 +355,16 @@ test("no estimated breakdown and bounded equal demo limits", async () => {
   assert.equal(recruitment(10, 28, 4, []), null);
   assert.deepEqual(vacancies(recruitment(4, 28, 3, ["female", "male", "female"])), ["male"]);
 });
+test("guest age and gender alone support deposit, balance and seat assignment", () => {
+  const s = setup();
+  for (const [id, age, gender] of [
+    ["first", 20, "female"],
+    ["second", 39, "male"],
+  ]) {
+    add(s, id, { age, gender });
+    pay(s, id);
+  }
+  ready(s);
+  issue(s, s.trips[0]);
+  assert.equal(s.trips[0].status, "ISSUED");
+});

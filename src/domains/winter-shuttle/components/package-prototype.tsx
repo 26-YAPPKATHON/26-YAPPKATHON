@@ -1,4 +1,5 @@
 "use client";
+import { GuestForm, guestDescription } from "./guest-form";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
 import { MobileCarousel } from "@/components/mobile/mobile-carousel";
 import { CheckFilter } from "@/components/mobile/line-tabs";
 import { packageAction, type PackageCommand, type PackageView } from "../package-client";
-import { DEPOSIT, INTERESTS, scheduleValid, type Trip, type Preference } from "../package-model";
+import { DEPOSIT, scheduleValid, type Trip } from "../package-model";
 import {
   packageApi,
   PackageApiError,
@@ -306,7 +307,7 @@ const guideContent = {
   "탑승 안내":
     "목표를 채우면 모집을 즉시 마감하고 배차를 요청해요. 배차, 잔금과 최종 명단, 거점과 시각 및 좌석이 확정된 본인에게만 왕복 탑승권을 제공해요. 결원 보충 후에도 홀수이면 마지막 보증금 결제자는 발권하지 않고 전액 환불을 요청해요. 목표 미만 운행은 고정 가격으로 가능한지 운영 확인이 필요해요.",
   "옆자리 정하는 법":
-    "최종 납부 명단에서 공통 관심사, 나이 차와 명시한 E/I로 조합을 계산해요. 점수가 낮은 두 쌍을 바꿔 더 나은 조합을 찾아요. 실제 나란한 2인석에만 배정하며 비공개 응답과 점수는 공개하지 않아요. 피하고 싶은 조합이 남으면 발권을 보류해 운영 검토를 거쳐요.",
+    "최종 납부 명단이 확정되면 나란히 앉을 수 있는 좌석을 배정해요. 개인별 입력 정보와 점수는 공개하지 않아요.",
   "이용 도움말":
     "로컬 테스트에서는 실제 인증 발송, 금융 결제와 차량 배차를 하지 않아요. 새 테스트 데이터는 별도 저장키로 관리하며 이전 초안의 신청 내역은 보존해요. 아래 초기화는 현재 테스트 내역만 지우고 이전 저장키는 건드리지 않아요.",
 };
@@ -365,16 +366,8 @@ export default function PackagePrototype() {
     [onlyOpen, setOnlyOpen] = useState(false);
   const [stage, setStage] = useState(""),
     [stop, setStop] = useState(""),
-    [choice, setChoice] = useState(""),
+    [account, setAccount] = useState(false),
     [apiGender, setApiGender] = useState("");
-  const [preference, setPreference] = useState<Preference>({
-    age: 28,
-    interests: [],
-    ei: "",
-    avoid: [],
-    gender: "none",
-    intro: "",
-  });
   const [preview, setPreview] = useState<boolean | null>(null),
     [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
@@ -385,12 +378,16 @@ export default function PackagePrototype() {
     [ineligible, setIneligible] = useState<string | null>(null),
     [detail, setDetail] = useState<ApiFestival | null>(null),
     [liveEntries, setLiveEntries] = useState<ApiApplication[]>([]),
-    [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null),
-    [fields, setFields] = useState<Record<string, string>>({});
+    [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null);
   const paymentKey = useRef("");
+  const stageTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    stageTitle.current?.focus();
+  }, [stage]);
+
   const action = async (cmd: PackageCommand) => {
     setBusy(true);
-    const result = await packageAction(cmd);
+    const result = await packageAction(cmd, data?.user);
     if (result.view) setData(result.view);
     setMessage(result.message);
     setBusy(false);
@@ -447,9 +444,9 @@ export default function PackagePrototype() {
   const error = (e: unknown) => {
     if (e instanceof PackageApiError) {
       setMessage(e.message);
-      setFields(e.fields);
+
       if (e.code === "UNAUTHORIZED") setStage("");
-      if (e.code === "ONBOARDING_REQUIRED") setStage("taste");
+      if (e.code === "ONBOARDING_REQUIRED") setStage("");
       if (e.code === "ALREADY_APPLIED" || e.code === "FORBIDDEN") {
         setStage("");
         setSelected(null);
@@ -542,75 +539,60 @@ export default function PackagePrototype() {
       }
     } else setStop(trips.find((t) => t.id === id)?.stops[0] || "");
   };
-  const savedGender = transport === "fixture" ? data?.preference?.gender : apiGender;
-  const hasGender = savedGender === "male" || savedGender === "female";
-  const gender = hasGender ? savedGender : choice;
-  const available =
-    !!t?.counts && (gender === "male" || gender === "female") && t.counts[gender] < t.counts.limit;
+  const gender = transport === "fixture" ? data?.preference?.gender : apiGender;
+  const age = transport === "fixture" ? data?.preference?.age : undefined;
+  const blocked =
+    t && age !== undefined && (age < t.ageMin || age > t.ageMax)
+      ? `이 여행은 만 ${t.ageMin}~${t.ageMax}세가 참여할 수 있어요.`
+      : data?.entries.some((e) => e.trip === selected) && transport === "fixture"
+        ? "이미 신청한 여행이에요."
+        : !t?.counts ||
+            !(gender === "male" || gender === "female") ||
+            t.counts[gender] >= t.counts.limit
+          ? "해당 성별 모집이 마감됐어요."
+          : "";
+  const login = async (gender: "male" | "female", age: number) => {
+    const r = await action({ kind: "login", gender, age });
+    if (!r.ok) return;
+    if (selected) setStage("stop");
+    else setAccount(false);
+  };
+  const guestForm = (
+    <GuestForm
+      busy={busy}
+      onLogin={login}
+      onCancel={() => {
+        setAccount(false);
+        setStage("");
+      }}
+    />
+  );
   const start = async () => {
-    setChoice("");
     if (mine) {
       nav("journey");
       return;
     }
     setMessage("");
-    setFields({});
     paymentKey.current = crypto.randomUUID();
     if (transport === "api") {
       try {
-        const p = await packageApi.profile().catch(async (e) => {
-          if (!LOCAL_UI || !(e instanceof PackageApiError) || e.code !== "UNAUTHORIZED") throw e;
-          await packageApi.loginTest(1998);
-          return packageApi.profile();
-        });
-        setApiGender(p.profile?.gender || "");
-        setStage(p.profile ? "stop" : "taste");
-      } catch (e) {
-        error(e);
-      }
-    } else {
-      const r = await action({ kind: "login", birthYear: 1998 });
-      const latest = r.view?.trips.find((p) => p.id === selected);
-      if (latest?.status !== "OPEN" && !latest?.replacement) {
-        setMessage("모집 상태가 변경됐어요. 다시 확인해 주세요.");
-        return;
-      }
-      setStage(!r.view?.onboarded ? "taste" : "stop");
-    }
-  };
-  const submitProfile = async () => {
-    setFields({});
-    if (!preference.ei) {
-      setFields({ mbti: "E 또는 I를 직접 선택해 주세요." });
-      return;
-    }
-    if (transport === "api") {
-      setBusy(true);
-      try {
-        await packageApi.saveProfile({
-          gender: preference.gender as "none",
-          mbti: preference.mbti || preference.ei,
-          interests: preference.interests,
-          avoid: preference.avoid.length
-            ? preference.avoid.map((a) => (a === "age5" ? "age_gap_5" : a.toLowerCase()))
-            : ["any"],
-          intro: preference.intro || "",
-        });
-        setApiGender(preference.gender || "");
-        await packageApi.detail(selected!).then(setDetail);
+        const { profile } = await packageApi.profile();
+        if (profile?.gender !== "male" && profile?.gender !== "female") {
+          setMessage("테스트 프로필을 확인해 주세요.");
+          return;
+        }
+        setApiGender(profile.gender);
         setStage("stop");
       } catch (e) {
         error(e);
-      } finally {
-        setBusy(false);
       }
-    } else {
-      const r = await action({ kind: "onboard", preference });
-      if (r.ok) setStage("stop");
+      return;
     }
+    const result = await action({ kind: "refresh" });
+    if (result.ok) setStage(result.view?.guest ? "stop" : "guest");
   };
   const pay = async (success: boolean) => {
-    if (!t) return;
+    if (!t || blocked || (gender !== "male" && gender !== "female")) return;
     if (transport === "api") {
       if (!success) {
         setMessage("API 결제 실패는 서버 테스트 공급자에서만 제어해요.");
@@ -632,7 +614,6 @@ export default function PackagePrototype() {
     } else {
       const r = await action({
         kind: "deposit",
-        gender,
         trip: t.id,
         stop,
         key: paymentKey.current,
@@ -669,7 +650,9 @@ export default function PackagePrototype() {
             container={frame}
             className={i ? "ml-3 border-l pl-3" : ""}
             onReset={() =>
-              void packageAction({ kind: "operator" }).then(() => action({ kind: "reset" }))
+              void packageAction({ kind: "operator" }, data?.user).then(() =>
+                action({ kind: "reset" }),
+              )
             }
           />
         ))}
@@ -753,6 +736,54 @@ export default function PackagePrototype() {
           <span className="text-xs text-content-subtle">
             {operator ? "운영 시연" : "Noël, Solo"}
           </span>
+          {!selected && !operator && transport === "fixture" && (
+            <MobileBottomSheet
+              container={frame}
+              open={account}
+              onOpenChange={(v) => {
+                setMessage("");
+                setAccount(v);
+              }}
+              title={data?.loggedIn ? "내 정보" : "비회원 로그인"}
+              description={
+                data?.loggedIn
+                  ? "로그아웃하면 다음에는 새 비회원으로 시작해요. 이전 신청으로 돌아올 수 없어요."
+                  : guestDescription
+              }
+              trigger={
+                <Button disabled={!data || busy} variant="ghost" className="h-11 text-primary">
+                  {data?.loggedIn ? "내 정보" : "비회원 로그인"}
+                </Button>
+              }
+            >
+              {data?.loggedIn ? (
+                <div className="space-y-4">
+                  {data.guest && (
+                    <p className="font-semibold">
+                      {data.preference?.gender === "male" ? "남성" : "여성"} / 만{" "}
+                      {data.preference?.age}세
+                    </p>
+                  )}
+                  <Button
+                    className="h-12 w-full"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={async () => {
+                      if ((await action({ kind: "logout" })).ok) {
+                        setAccount(false);
+                        nav("explore");
+                      }
+                    }}
+                  >
+                    로그아웃
+                  </Button>
+                </div>
+              ) : (
+                guestForm
+              )}
+              {message && <p role="alert">{message}</p>}
+            </MobileBottomSheet>
+          )}
         </header>
         <div
           ref={scroll}
@@ -1345,26 +1376,18 @@ export default function PackagePrototype() {
                 if (!open) setStage("");
               }}
               title={
-                stage === "taste"
-                  ? "관심사가 뭐예요?"
-                  : stage === "talk"
-                    ? "어떤 대화가 편하세요?"
-                    : stage === "avoid"
-                      ? "피하고 싶은 조합이 있나요?"
-                      : stage === "stop"
-                        ? "어디서 탑승할까요?"
-                        : "본인 한 자리 신청"
+                stage === "guest"
+                  ? "비회원 로그인"
+                  : stage === "stop"
+                    ? "어디서 탑승할까요?"
+                    : "본인 한 자리 신청"
               }
               description={
-                stage === "taste"
-                  ? "1단계 / 3단계"
-                  : stage === "talk"
-                    ? "2단계 / 3단계"
-                    : stage === "avoid"
-                      ? "3단계 / 3단계"
-                      : stage === "stop"
-                        ? "희망 탑승지를 선택해 주세요."
-                        : "결제 체험이며 실제 예약이나 청구는 없어요."
+                stage === "guest"
+                  ? guestDescription
+                  : stage === "stop"
+                    ? "희망 탑승지를 선택해 주세요."
+                    : "결제 체험이며 실제 예약이나 청구는 없어요."
               }
               trigger={
                 <Button
@@ -1379,192 +1402,41 @@ export default function PackagePrototype() {
                 </Button>
               }
               footer={
-                <Button
-                  disabled={
-                    busy ||
-                    (stage === "taste" && !preference.interests.length) ||
-                    ((stage === "stop" || stage === "payment") && !available)
-                  }
-                  className="h-12 w-full text-base font-semibold"
-                  onClick={() => {
-                    if (stage === "taste") {
-                      if (preference.interests.length < 1 || preference.interests.length > 3)
-                        setFields({ interests: "관심사는 1~3개 골라 주세요." });
-                      else setStage("talk");
-                    } else if (stage === "talk") {
-                      if (!preference.ei) setFields({ mbti: "E 또는 I를 직접 선택해 주세요." });
-                      else setStage("avoid");
-                    } else if (stage === "avoid") void submitProfile();
-                    else if (stage === "stop") {
-                      if (!stop) setMessage("탑승 거점을 골라 주세요.");
-                      else setStage("payment");
-                    } else void pay(true);
-                  }}
-                >
-                  {stage === "avoid"
-                    ? "탑승지 선택하기"
-                    : stage === "payment"
-                      ? "보증금 10,000원 결제 체험"
-                      : "다음"}
-                </Button>
+                stage !== "guest" && (
+                  <Button
+                    disabled={busy || !!blocked}
+                    className="h-12 w-full text-base font-semibold"
+                    onClick={() => {
+                      if (stage === "stop") {
+                        if (!stop) setMessage("탑승 거점을 골라 주세요.");
+                        else {
+                          setMessage("");
+                          setStage("payment");
+                        }
+                      } else void pay(true);
+                    }}
+                  >
+                    {stage === "payment" ? "보증금 10,000원 결제 체험" : "다음"}
+                  </Button>
+                )
               }
             >
-              {stage === "taste" ? (
-                <>
-                  <p className="mb-4 text-sm text-content-subtle">
-                    1~3개를 골라 주세요.{" "}
-                    <span aria-live="polite" className="font-semibold text-primary">
-                      {preference.interests.length}개 선택
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {INTERESTS.map((i) => (
-                      <button
-                        key={i}
-                        aria-pressed={preference.interests.includes(i)}
-                        disabled={
-                          preference.interests.length >= 3 && !preference.interests.includes(i)
-                        }
-                        onClick={() =>
-                          setPreference((p) => ({
-                            ...p,
-                            interests: p.interests.includes(i)
-                              ? p.interests.filter((v) => v !== i)
-                              : [...p.interests, i],
-                          }))
-                        }
-                        className={`min-h-control-medium rounded-full border px-3 py-2 text-sm disabled:text-content-disabled ${preference.interests.includes(i) ? "border-primary bg-secondary font-semibold text-primary" : "text-content-subtle"}`}
-                      >
-                        {i}
-                      </button>
-                    ))}
-                  </div>
-                  {fields.interests && (
-                    <p role="alert" className="mt-3 text-sm text-destructive">
-                      {fields.interests}
-                    </p>
-                  )}
-                </>
-              ) : stage === "talk" ? (
-                <div className="space-y-4">
-                  <p className="text-sm text-content-subtle">
-                    E/I는 직접 선택해 주세요. 응답을 추정하지 않아요.
-                  </p>
-                  <div className="flex gap-3">
-                    {["E", "I"].map((v) => (
-                      <Button
-                        key={v}
-                        variant={preference.ei === v ? "default" : "outline"}
-                        aria-pressed={preference.ei === v}
-                        onClick={() =>
-                          setPreference((p) => ({ ...p, ei: v as "E" | "I", mbti: v }))
-                        }
-                      >
-                        {v}
-                      </Button>
-                    ))}
-                  </div>
-                  {fields.mbti && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {fields.mbti}
-                    </p>
-                  )}
-                  <label className="block text-sm">
-                    성별 (응답은 비공개)
-                    <select
-                      value={preference.gender}
-                      onChange={(e) => setPreference((p) => ({ ...p, gender: e.target.value }))}
-                      className="mt-2 h-12 w-full rounded-lg border bg-surface px-3"
-                    >
-                      <option value="none">신청할 때 선택</option>
-                      <option value="female">여성</option>
-                      <option value="male">남성</option>
-                    </select>
-                  </label>
-                  <label className="block text-sm">
-                    짧은 소개 (5~40자)
-                    <input
-                      value={preference.intro}
-                      maxLength={40}
-                      onChange={(e) => setPreference((p) => ({ ...p, intro: e.target.value }))}
-                      placeholder="여행에서 기대하는 것을 적어 주세요"
-                      className="mt-2 h-12 w-full rounded-lg border px-3"
-                    />
-                  </label>
-                  <button className="text-sm underline" onClick={() => setStage("taste")}>
-                    이전
-                  </button>
-                </div>
-              ) : stage === "avoid" ? (
-                <>
-                  <p className="mb-4 text-sm text-content-subtle">
-                    다른 사람에게 보이지 않아요. 선택하지 않으면 누구든 괜찮아요.
-                  </p>
-                  {[
-                    ["age5", "나이 차 5살 이상"],
-                    ["E", "E 성향"],
-                    ["I", "I 성향"],
-                  ].map(([value, label]) => (
-                    <label
-                      key={value}
-                      className="flex min-h-12 items-center gap-3 border-b text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={preference.avoid.includes(value)}
-                        onChange={() =>
-                          setPreference((p) => ({
-                            ...p,
-                            avoid: p.avoid.includes(value)
-                              ? p.avoid.filter((a) => a !== value)
-                              : [...p.avoid, value],
-                          }))
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
-                  {Object.entries(fields).map(([k, v]) => (
-                    <p key={k} role="alert" className="mt-3 text-sm text-destructive">
-                      {v}
-                    </p>
-                  ))}
-                  <button className="mt-4 text-sm underline" onClick={() => setStage("talk")}>
-                    이전
-                  </button>
-                </>
+              {stage === "guest" ? (
+                guestForm
               ) : stage === "stop" ? (
                 <>
-                  <h2 className="mb-4 font-bold">{t.title}</h2>
+                  <h2 tabIndex={-1} ref={stageTitle} className="mb-4 font-bold">
+                    {t.title}
+                  </h2>
                   <JourneySchedule trip={t} stop={stop || "거점 선택"} />
-                  <fieldset className="mt-4 text-sm">
-                    <legend className="font-semibold">본인 성별</legend>
-                    {hasGender ? (
-                      <p>
-                        {gender === "male" ? "남성" : "여성"} /{" "}
-                        {available ? "신청 가능" : "모집 마감"}
-                      </p>
-                    ) : (
-                      <div className="flex gap-4">
-                        {(["male", "female"] as const).map((g) => {
-                          const full = !t.counts || t.counts[g] >= t.counts.limit;
-                          return (
-                            <label key={g} className="flex min-h-12 items-center gap-2">
-                              <input
-                                type="radio"
-                                name="gender"
-                                checked={choice === g}
-                                disabled={full}
-                                onChange={() => setChoice(g)}
-                              />
-                              {g === "male" ? "남성" : "여성"}
-                              {full ? " 마감" : ""}
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </fieldset>
+                  {blocked && (
+                    <p role="alert" className="mt-4 text-sm text-destructive">
+                      {blocked}
+                    </p>
+                  )}
+                  <button className="mt-3 min-h-11 text-sm underline" onClick={() => setStage("")}>
+                    이전
+                  </button>
                   <div className="mt-4">
                     {t.stops.map((point) => (
                       <label
@@ -1589,7 +1461,9 @@ export default function PackagePrototype() {
                 </>
               ) : (
                 <>
-                  <h2 className="mb-4 font-bold">{t.title}</h2>
+                  <h2 tabIndex={-1} ref={stageTitle} className="mb-4 font-bold">
+                    {t.title}
+                  </h2>
                   <JourneySchedule trip={t} stop={stop} />
                   <dl className="my-5 space-y-3 border-y py-4 text-sm">
                     <div className="flex justify-between">
