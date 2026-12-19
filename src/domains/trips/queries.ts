@@ -1,6 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { DEPOSIT_KRW, type DepartureRegion, type TripDetail, type TripStatus } from "./constants";
+import {
+  DEPOSIT_KRW,
+  PARTICIPANT_AGE,
+  type DepartureRegion,
+  type TripDetail,
+  type TripStatus,
+} from "./constants";
 
 // 팀 DB(Supabase)에는 아직 0_init 마이그레이션만 적용돼 있어, Prisma 모델의 일부 컬럼
 // (category, age_min, age_max, stops …)이 실제 테이블에 없다. 그래서 있는 컬럼만 골라 읽는다.
@@ -17,6 +23,7 @@ const tripSelect = {
   outboundDestinationStop: true,
   outboundDepartureAt: true,
   outboundArrivalAt: true,
+  returnDepartureAt: true,
   festival: {
     select: {
       title: true,
@@ -39,13 +46,15 @@ function readRows(where: object) {
   });
 }
 
-const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
-// DB date 컬럼은 KST 자정이 UTC 전날 15시로 읽힌다. 축제 기간은 한국 날짜로 바꾼다.
+// DB date 컬럼은 KST 자정이 UTC 전날 15시로 읽힌다. 한국 날짜로 바꾼다.
 const kstDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
 
 function status(row: Row): TripStatus {
+  // 마감 시각이 지나면 DB 상태가 아직 open이어도 신청을 받지 않는다.
   if (row.recruitmentStatus === "recruiting" || row.recruitmentStatus === "open")
-    return "recruiting";
+    return row.recruitmentDeadline && row.recruitmentDeadline <= new Date()
+      ? "closed"
+      : "recruiting";
   if (row.recruitmentStatus === "closed" || row.recruitmentStatus === "full") return "closed";
   return "preparing";
 }
@@ -60,9 +69,9 @@ function toDetail(row: Row): TripDetail {
       endDate: kstDay(row.festival.endDate),
     },
     departureRegion: row.originCity,
-    visitDate: day(row.visitDate),
+    visitDate: row.visitDate && kstDay(row.visitDate),
     fare: row.roundTripFareKrw,
-    ageRange: null,
+    ageRange: PARTICIPANT_AGE,
     joined: row.registeredCount,
     capacity: row.capacity,
     deadlineAt: row.recruitmentDeadline?.toISOString() ?? null,
@@ -73,6 +82,7 @@ function toDetail(row: Row): TripDetail {
       departAt: row.outboundDepartureAt?.toISOString() ?? null,
       arriveAt: row.outboundArrivalAt?.toISOString() ?? null,
     },
+    returnDepartAt: row.returnDepartureAt?.toISOString() ?? null,
     deposit: DEPOSIT_KRW,
   };
 }

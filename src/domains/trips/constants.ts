@@ -42,8 +42,8 @@ export type TripSummary = {
   visitDate: string | null;
   /** 왕복 1인 여행비 (원) */
   fare: number | null;
-  /** 참여 연령. DB에 아직 없다. */
-  ageRange: { min: number; max: number } | null;
+  /** 참여 연령 (만 나이) */
+  ageRange: { min: number; max: number };
   /** 모집 현황. 정원이 정해지지 않았으면 capacity가 null */
   joined: number;
   capacity: number | null;
@@ -62,9 +62,13 @@ export type TripDetail = TripSummary & {
     departAt: string | null;
     arriveAt: string | null;
   };
-  /** 돌아오는 버스는 운행하지 않는다 (시안 문구). DB의 귀가편 값은 쓰지 않는다. */
+  /** 돌아오는 버스가 축제장에서 출발하는 시각 ISO */
+  returnDepartAt: string | null;
   deposit: number;
 };
+
+/** 참여 연령 정책. 팀 DB에 연령 컬럼이 없어 모든 여행에 같은 값을 쓴다. */
+export const PARTICIPANT_AGE = { min: 20, max: 39 } as const;
 
 /** 보증금 (기획서: 1만 원 테스트 결제) */
 export const DEPOSIT_KRW = 10000;

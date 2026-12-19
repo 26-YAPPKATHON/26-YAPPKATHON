@@ -62,7 +62,7 @@ export function TripCard({ trip }: { trip: TripSummary }) {
       footer={
         <>
           <span className="text-caption text-foreground">
-            {trip.ageRange ? `만 ${trip.ageRange.min}~${trip.ageRange.max}세` : "참여 연령 미정"}
+            만 {trip.ageRange.min}~{trip.ageRange.max}세
           </span>
           <StatusBadge trip={trip} />
         </>

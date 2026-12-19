@@ -38,6 +38,7 @@ export type BoardingPass = {
   date: string;
   /** "07:00" */
   departureTime: string | null;
+  /** 차량 번호. 없으면 탑승권에 호차(coach)를 보여 준다. */
   vehicleNumber: string | null;
   /** 탑승 거점. 이름과 출구는 findBoardingPoint로 얻는다. */
   boardingPointId: BoardingPointId | null;
@@ -52,6 +53,6 @@ export type BoardingPass = {
   sharedOrnaments: OrnamentId[];
   /** QR에 담는 참조값. 개인정보를 넣지 않는다. 검표는 범위 밖 (TKT-02). */
   ticketReference: string;
-  /** 운영 담당 문의 */
+  /** 운영 담당 문의. 연락처가 없으면(href null) 문의 링크를 보여 주지 않는다. */
   contact: { label: string; href: string | null };
 };
