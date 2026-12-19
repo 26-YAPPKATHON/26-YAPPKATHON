@@ -1,7 +1,7 @@
 "use client";
 import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { ChevronLeft } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { assets, asset } from "@/lib/sleigh-assets";
 import { validConfig, type Config, type Sticker } from "@/lib/sleigh-config";
@@ -20,7 +20,15 @@ export default function Studio({
   onHang,
   draft,
 }: {
-  draft?: { trip: string; back: () => void; skip: () => void };
+  draft?: {
+    trip: string;
+    back: () => void;
+    /** 없으면 건너뛰기 버튼을 두지 않는다 */
+    skip?: () => void;
+    /** 화면 제목과 설명. 없으면 기본 문구 */
+    title?: ReactNode;
+    description?: ReactNode;
+  };
   remote: boolean;
   disabled: boolean;
   onHang: (config: Config) => void;
@@ -67,25 +75,29 @@ export default function Studio({
             <ChevronLeft />
           </button>
           <strong>썰매 꾸미기</strong>
-          <button className="min-h-11 text-sm text-olive" onClick={draft.skip}>
-            건너뛰기
-          </button>
+          {draft.skip ? (
+            <button className="min-h-11 text-sm text-olive" onClick={draft.skip}>
+              건너뛰기
+            </button>
+          ) : (
+            <span aria-hidden="true" className="w-9" />
+          )}
         </header>
       )}
       <div className="flex-1 px-page pt-4">
         <h1 className="text-2xl font-bold text-primary">
-          {draft ? (
-            <>
-              나만의 크리스마스
-              <br />
-              썰매를 꾸며요!
-            </>
-          ) : (
-            "내 썰매 꾸미기"
-          )}
+          {draft
+            ? (draft.title ?? (
+                <>
+                  나만의 크리스마스
+                  <br />
+                  썰매를 꾸며요!
+                </>
+              ))
+            : "내 썰매 꾸미기"}
         </h1>
         <p className="my-3 text-sm text-olive">
-          마음에 드는 장식을 1~3개 골라 나만의 썰매를 만들어 보세요.
+          {draft?.description ?? "마음에 드는 장식을 1~3개 골라 나만의 썰매를 만들어 보세요."}
         </p>
         <div className="rounded-3xl border bg-secondary [&>svg]:scale-85">
           <Scene config={config} selected={selected} onSelect={setSelected} onMove={move} />
