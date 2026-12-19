@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
-import Scene from "./scene";
+import Scene from "@/components/sleigh/scene";
 
 import { useEffect, useState } from "react";
-import { submission } from "../submission";
+import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { submitSleigh } from "../actions";
 import { type Config } from "../constants";
 
-import Studio from "./sleigh-app";
+import Studio from "@/components/sleigh/sleigh-app";
 export default function SavedSleigh({
   trip,
   entry,
@@ -19,9 +19,10 @@ export default function SavedSleigh({
   remoteSubmission?: (entry: string, draft?: Config) => Promise<Config | null>;
   verify: () => Promise<string | null>;
 }) {
-  const key = `sleigh-png-v1:${trip}:${entry}`;
+  const key = submissionKey(trip, entry);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
     [saved, setSaved] = useState<Config | null | undefined>();
   useEffect(() => {
     let active = true;
@@ -66,7 +67,7 @@ export default function SavedSleigh({
           ({ id, x, y }, i) => id !== config[i].id || x !== config[i].x || y !== config[i].y,
         )
       )
-        setError("이미 제출한 썰매를 보여 드려요.");
+        setNotice("이미 제출한 썰매를 보여 드려요.");
       const channel = new BroadcastChannel(key);
       channel.postMessage("saved");
       channel.close();
@@ -97,9 +98,13 @@ export default function SavedSleigh({
         <Studio remote={!!remoteSubmission} disabled={busy} onHang={hang} />
       ) : (
         <section className="px-section">
-          <h1 className="text-xl font-bold">내 썰매를 저장했어요</h1>
+          <h1 className="text-xl font-bold">내 썰매를 제출했어요</h1>
           <p className="mt-2 text-sm text-content-subtle">제출한 썰매는 수정할 수 없어요.</p>
+          {notice && <p className="mt-1 text-sm text-content-subtle">{notice}</p>}
           <Scene config={saved} />
+          <Link href="/" className="block py-4 text-center font-semibold text-primary">
+            내 여정에서 다음 단계 확인
+          </Link>
         </section>
       )}
       <p role="status" className="px-section text-sm text-destructive">

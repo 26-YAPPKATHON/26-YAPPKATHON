@@ -32,6 +32,7 @@ async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
+  await click(p, "건너뛰기");
   const probe =
     title === "담양 산타축제" && p.viewportSize().width === 390
       ? await p.context().newPage()
@@ -41,7 +42,8 @@ async function apply(p, title = "담양 산타축제") {
   await p.locator("#guest-age").fill("30");
   await p.getByRole("dialog").getByRole("button", { name: "비회원 로그인", exact: true }).click();
   await p.locator('input[name="pickup"]').first().check();
-  await click(p, "다음");
+  await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+  await click(p, "보증금 결제하기");
   if (probe) {
     await blocked(probe);
     await click(p, "결제 실패 체험");
@@ -52,16 +54,16 @@ async function apply(p, title = "담양 산타축제") {
     await blocked(probe);
     await probe.close();
   }
-  await click(p, "보증금 10,000원 결제 체험");
+  await click(p, probe ? "보증금 결제 다시 시도" : "보증금 10,000원 결제 체험");
   await p.getByRole("link", { name: "내 썰매 꾸미기" }).click();
   await button(p, "금색 공").waitFor();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 }
 const save = (p) => click(p, "썰매 제출하기");
-const saved = (p) => p.getByRole("heading", { name: "내 썰매를 저장했어요" }).waitFor();
+const saved = (p) => p.getByRole("heading", { name: "내 썰매를 제출했어요" }).waitFor();
 try {
   const a = await open();
-  await enter(a);
+  await a.goto(origin + "/?panel=preview");
   await click(a, "탑승권");
   await click(a, "확정 후");
   await a.getByText(/화면 미리보기/).waitFor();

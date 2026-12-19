@@ -39,16 +39,15 @@ type Applicant = {
   account: { birthYear: number; profile: Prisma.JsonValue };
   sleigh: { decorations: Prisma.JsonValue } | null;
 };
-// 발권 대상 전체에 대해 장식과 성별 구성이 유효한 경우에만 팀 배정 규칙을 적용한다.
+// 유효한 제출자만 순서대로 매칭하고 미제출자와 남는 신청은 대기시킨다.
 export function submittedPairs<T extends Applicant>(rows: T[]) {
-  if (!rows.length || rows.length > MAX_COUPLES_PER_SLEIGH * 2) return null;
   const riders: Rider[] = [];
   for (const r of rows) {
     const profile = r.account.profile;
     const gender =
       profile && typeof profile === "object" && !Array.isArray(profile) ? profile.gender : null;
     const config = r.sleigh?.decorations;
-    if ((gender !== "female" && gender !== "male") || !validConfig(config)) return null;
+    if ((gender !== "female" && gender !== "male") || !validConfig(config)) continue;
     riders.push({
       id: r.id,
       gender,
@@ -56,7 +55,6 @@ export function submittedPairs<T extends Applicant>(rows: T[]) {
       ornaments: config.map((s) => s.id),
     });
   }
-  const result = pickCouples(riders);
-  if (result.unmatchedIds.length) return null;
-  return result.couples;
+  if (riders.length > MAX_COUPLES_PER_SLEIGH * 2) throw new ApiError("INVALID_STATE");
+  return pickCouples(riders).couples;
 }

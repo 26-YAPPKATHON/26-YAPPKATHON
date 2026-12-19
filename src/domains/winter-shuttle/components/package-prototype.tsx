@@ -1,5 +1,10 @@
 "use client";
+import Scene from "@/components/sleigh/scene";
+import type { Config } from "@/lib/sleigh-config";
+import Studio from "@/components/sleigh/sleigh-app";
+import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
+import { RudolphRide } from "./rudolph-ride";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -8,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
 import { MobileCarousel } from "@/components/mobile/mobile-carousel";
 import { CheckFilter } from "@/components/mobile/line-tabs";
+import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { sleighEntry } from "../sleigh-access";
 import { packageAction, type PackageCommand, type PackageView } from "../package-client";
 import { DEPOSIT, scheduleValid, type Trip } from "../package-model";
@@ -219,6 +225,8 @@ function PersonalTicket({
   container,
   pairs,
   occupied,
+  seatVisible,
+  onSeatChange,
 }: {
   trip: Trip;
   seat: string;
@@ -227,8 +235,12 @@ function PersonalTicket({
   container: HTMLElement | null;
   pairs: [string, string][];
   occupied: string[];
+  seatVisible?: boolean;
+  onSeatChange?: (open: boolean) => void;
 }) {
-  const [seatOpen, setSeatOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const seatOpen = seatVisible ?? localOpen;
+  const setSeatOpen = onSeatChange ?? setLocalOpen;
   return (
     <article className="overflow-hidden rounded-3xl bg-secondary">
       <div className="relative px-5 pt-5 pb-24">
@@ -286,12 +298,13 @@ function PersonalTicket({
               />
             ))}
           </div>
-          <p className="mt-3 text-center text-xs break-all text-content-subtle">
-            테스트 참조값 {reference}
-          </p>
           <p className="mt-3 text-caption text-content-subtle">
-            {t.operator}
-            <br />
+            {t.operator && t.operator !== "로컬 테스트 운행 담당" && (
+              <>
+                {t.operator}
+                <br />
+              </>
+            )}
             대화와 도착 후 동행은 각자 선택해요.
           </p>
           <p className="mt-3 text-sm">
@@ -308,11 +321,10 @@ const guideContent = {
   "요금과 환불":
     "고정 왕복 요금에 보증금 10,000원이 포함돼요. 배차 확정 후 24시간 안에 요금에서 보증금을 뺀 잔금을 내요. 추가 분담금은 없어요. 모집 마감 전 개인 취소와 목표 미달, 배차 실패, 행사 취소는 전액 환불 요청 대상이에요. 요청과 완료는 따로 표시해요. 마감 후 취소와 미납은 운영 검토가 필요하며 일괄 몰수하지 않아요.",
   "탑승 안내":
-    "목표를 채우면 모집을 즉시 마감하고 배차를 요청해요. 배차, 잔금과 최종 명단, 거점과 시각 및 좌석이 확정된 본인에게만 왕복 탑승권을 제공해요. 결원 보충 후에도 홀수이면 마지막 보증금 결제자는 발권하지 않고 전액 환불을 요청해요. 목표 미만 운행은 고정 가격으로 가능한지 운영 확인이 필요해요.",
+    "목표를 채우면 모집을 즉시 마감하고 배차를 요청해요. 배차, 잔금과 최종 명단, 거점과 시각 및 좌석이 확정된 본인에게만 왕복 탑승권을 제공해요. 결원 보충 후에도 남녀 인원이 맞지 않으면 마지막 보증금 결제자는 발권하지 않고 전액 환불을 요청해요. 목표 미만 운행은 고정 가격으로 가능한지 운영 확인이 필요해요.",
   "옆자리 정하는 법":
-    "최종 납부 명단이 확정되면 나란히 앉을 수 있는 좌석을 배정해요. 개인별 입력 정보와 점수는 공개하지 않아요.",
-  "이용 도움말":
-    "로컬 테스트에서는 실제 인증 발송, 금융 결제와 차량 배차를 하지 않아요. 새 테스트 데이터는 별도 저장키로 관리하며 이전 초안의 신청 내역은 보존해요. 아래 초기화는 현재 테스트 내역만 지우고 이전 저장키는 건드리지 않아요.",
+    "최종 납부 명단이 확정되면 꾸민 썰매와 나이를 보고 나란히 앉을 좌석을 배정해요. 개인별 입력 정보와 점수는 공개하지 않아요.",
+  "이용 도움말": "체험용 서비스라 실제 인증 발송, 금융 결제와 차량 배차를 하지 않아요.",
 };
 function DomainGuide({
   topic,
@@ -357,7 +369,42 @@ function DomainGuide({
     </MobileBottomSheet>
   );
 }
-export default function PackagePrototype() {
+function nextStep(trip: Trip, entry: PackageView["entries"][number], submitted: boolean) {
+  if (entry.seat) return "탑승권이 발급됐어요. 출발 시각과 내 좌석을 확인하세요.";
+  if (entry.balance === "PAID") return "좌석 배정을 기다리고 있어요.";
+  if (!submitted)
+    return "본인 썰매를 제출해 주세요. 제출한 장식은 비공개이며 한 번만 제출할 수 있어요.";
+  if (trip.status === "OPEN") return "썰매를 제출했어요. 모집이 끝나면 배차를 기다려 주세요.";
+  if (trip.status === "DISPATCH_PENDING") return "모집이 완료됐어요. 배차 후 잔금을 낼 수 있어요.";
+  return "잔금을 납부하면 좌석 배정이 진행돼요.";
+}
+
+type Screen = {
+  tab: string;
+  selected: string | null;
+  stage: string;
+  stop: string;
+  landing: boolean;
+  account: boolean;
+  seatTrip: string;
+  query: string;
+  onlyOpen: boolean;
+};
+
+const screenKey = "noel-current-screen";
+function readScreen(): Partial<Screen> {
+  try {
+    return history.state?.noel ?? JSON.parse(sessionStorage.getItem(screenKey) || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export default function PackagePrototype({
+  validateAction,
+}: {
+  validateAction: (ids: string[]) => Promise<{ ok: boolean }>;
+}) {
   const [data, setData] = useState<PackageView | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -382,6 +429,11 @@ export default function PackagePrototype() {
     [detail, setDetail] = useState<ApiFestival | null>(null),
     [liveEntries, setLiveEntries] = useState<ApiApplication[]>([]),
     [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null);
+  const [agreed, setAgreed] = useState(false);
+  const [failedDeposit, setFailedDeposit] = useState(false);
+  const [seatTrip, setSeatTrip] = useState("");
+  const [ready, setReady] = useState(false);
+  const restoring = useRef(true);
   const paymentKey = useRef("");
   const stageTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -396,6 +448,33 @@ export default function PackagePrototype() {
     () => false,
   );
   const landing = landingChoice ?? !returning;
+
+  const [submitted, setSubmitted] = useState<Record<string, Config | null>>({});
+  useEffect(() => {
+    if (!data || (tab !== "journey" && tab !== "tickets")) return;
+    const entries = data.entries.filter((e) => sleighEntry(data, e.trip)?.id === e.id);
+    let current = true;
+    async function refreshSleighs() {
+      const saved = await Promise.all(
+        entries.map(
+          async (e) =>
+            [e.id, await submission(submissionKey(e.trip, e.id)).catch(() => null)] as const,
+        ),
+      );
+      if (current) setSubmitted(Object.fromEntries(saved));
+    }
+    const channels = entries.map((e) => new BroadcastChannel(submissionKey(e.trip, e.id)));
+    for (const channel of channels) channel.onmessage = refreshSleighs;
+    void refreshSleighs();
+    window.addEventListener("pageshow", refreshSleighs);
+    window.addEventListener("focus", refreshSleighs);
+    return () => {
+      current = false;
+      channels.forEach((channel) => channel.close());
+      window.removeEventListener("pageshow", refreshSleighs);
+      window.removeEventListener("focus", refreshSleighs);
+    };
+  }, [data, tab]);
 
   const action = async (cmd: PackageCommand) => {
     setBusy(true);
@@ -437,22 +516,117 @@ export default function PackagePrototype() {
         }
 
         setOperator(LOCAL_UI && new URLSearchParams(location.search).get("panel") === "operator");
-        const saved = sessionStorage.getItem("noel-current-screen");
-        if (saved) {
-          try {
-            const v = JSON.parse(saved);
-            setSelected(v.selected || null);
-            setTab(v.tab || "explore");
-          } catch {
-            /* preserve unrelated saved data */
+        if (modes) {
+          const screen = readScreen();
+          setSelected(screen.selected || null);
+          setTab(screen.tab || "explore");
+        } else {
+          const requested = new URLSearchParams(location.search).get("decorate");
+          const destination = r.view?.trips.find((trip) => trip.id === requested);
+          if (destination) {
+            const existing = r.view?.entries.some((e) => e.trip === destination.id);
+            const screen = existing
+              ? { tab: "journey" }
+              : {
+                  selected: destination.id,
+                  stage:
+                    destination.status === "OPEN" && destination.count < destination.target
+                      ? "studio"
+                      : "",
+                };
+            history.replaceState({ noel: screen }, "", "/");
           }
+          restore(r.view);
+          setReady(true);
         }
       }
     });
+    function restore(view: PackageView | null) {
+      const screen = readScreen();
+      const trip = view?.trips.find((t) => t.id === screen.selected);
+      const stop = trip?.stops.find((point) => point === screen.stop) ?? trip?.stops[0] ?? "";
+      const eligible =
+        trip?.status === "OPEN" &&
+        trip.count < trip.target &&
+        scheduleValid(trip) &&
+        !view?.entries.some((e) => e.trip === trip.id);
+      restoring.current = true;
+      setSelected(trip?.id ?? null);
+      setTab(
+        trip
+          ? "explore"
+          : screen.tab === "journey" || screen.tab === "tickets"
+            ? screen.tab
+            : "explore",
+      );
+      // 저장된 화면이 없는 새 탭은 소개 화면부터 보여 준다.
+      setLanding(!trip && (screen.landing ?? Object.keys(screen).length === 0));
+      setAccount(!trip && screen.account === true && !view?.loggedIn);
+      setSeatTrip(view?.entries.find((e) => e.trip === screen.seatTrip && e.seat)?.trip ?? "");
+      setQuery(typeof screen.query === "string" ? screen.query : "");
+      setOnlyOpen(screen.onlyOpen === true);
+      setStop(stop);
+      paymentKey.current = crypto.randomUUID();
+      setStage(
+        eligible && screen.stage
+          ? screen.stage === "studio"
+            ? "studio"
+            : !view?.guest
+              ? "guest"
+              : screen.stage === "payment" && stop === screen.stop
+                ? "payment"
+                : "stop"
+          : "",
+      );
+      scroll.current?.scrollTo({ top: 0 });
+    }
+    function back() {
+      if (!history.state?.noel) return;
+      void packageAction({ kind: "refresh", readOnly: true }).then((r) => {
+        if (!alive) return;
+        setData(r.view);
+        setMessage(r.message);
+        restore(r.view);
+      });
+    }
+    window.addEventListener("popstate", back);
     return () => {
       alive = false;
+      window.removeEventListener("popstate", back);
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const screen: Screen = {
+      tab,
+      selected,
+      stage,
+      stop,
+      landing,
+      account,
+      seatTrip,
+      query,
+      onlyOpen,
+    };
+    const previous: Screen | undefined = history.state?.noel;
+    const push =
+      previous &&
+      !restoring.current &&
+      ((selected && previous.selected !== selected) ||
+        (landing && !previous.landing) ||
+        (account && !previous.account) ||
+        (seatTrip && !previous.seatTrip) ||
+        (stage && !previous.stage) ||
+        (previous.stage === "studio" && (stage === "guest" || stage === "stop")) ||
+        (stage === "payment" && previous.stage === "stop") ||
+        (tab !== previous.tab && !previous.stage));
+    restoring.current = false;
+    if (push) history.pushState({ noel: screen }, "");
+    else history.replaceState({ noel: screen }, "");
+    sessionStorage.setItem(screenKey, JSON.stringify(screen));
+  }, [ready, tab, selected, stage, stop, landing, account, seatTrip, query, onlyOpen]);
+
   const error = (e: unknown) => {
     if (e instanceof PackageApiError) {
       setMessage(e.message);
@@ -513,11 +687,14 @@ export default function PackagePrototype() {
     }
   };
   const nav = (value: string) => {
+    setLanding(false);
+    setStage("");
+    setSeatTrip("");
     setTab(value);
     setSelected(null);
     setMessage("");
     setLiveTicket(null);
-    sessionStorage.setItem("noel-current-screen", JSON.stringify({ tab: value }));
+    if (showModes) sessionStorage.setItem(screenKey, JSON.stringify({ tab: value }));
     scroll.current?.scrollTo({ top: 0 });
     if (transport === "api") void loadLive();
   };
@@ -530,13 +707,14 @@ export default function PackagePrototype() {
         : undefined;
   const mine =
     transport === "fixture"
-      ? data?.entries.find((e) => e.trip === selected && e.state === "ACTIVE")
+      ? data?.entries.find((e) => e.trip === selected)
       : liveEntries.find((e) => e.festival.id === selected && e.status !== "cancelled");
   const open = async (id: string) => {
     setSelected(id);
     setMessage("");
     setPreview(null);
-    sessionStorage.setItem("noel-current-screen", JSON.stringify({ tab: "explore", selected: id }));
+    if (showModes)
+      sessionStorage.setItem(screenKey, JSON.stringify({ tab: "explore", selected: id }));
     scroll.current?.scrollTo({ top: 0 });
     if (transport === "api") {
       setBusy(true);
@@ -580,6 +758,8 @@ export default function PackagePrototype() {
     />
   );
   const start = async () => {
+    setAgreed(false);
+    setFailedDeposit(false);
     if (mine) {
       nav("journey");
       return;
@@ -601,7 +781,7 @@ export default function PackagePrototype() {
       return;
     }
     const result = await action({ kind: "refresh" });
-    if (result.ok) setStage(result.view?.guest ? "stop" : "guest");
+    if (result.ok) setStage("studio");
   };
   const pay = async (success: boolean) => {
     if (!t || blocked || (gender !== "male" && gender !== "female")) return;
@@ -624,6 +804,17 @@ export default function PackagePrototype() {
         setBusy(false);
       }
     } else {
+      const draft = readDraft(t.id);
+      if (success && draft.complete) {
+        setBusy(true);
+        try {
+          if (!(await validateAction(draft.config.map((item) => item.id))).ok) throw Error();
+        } catch {
+          setMessage("장식을 확인하지 못했어요. 다시 시도해 주세요.");
+          setBusy(false);
+          return;
+        }
+      }
       const r = await action({
         kind: "deposit",
         trip: t.id,
@@ -631,15 +822,32 @@ export default function PackagePrototype() {
         key: paymentKey.current,
         success,
       });
+      setFailedDeposit(r.ok && !success);
       if (r.ok && success) {
-        setStage("");
+        const entry = sleighEntry(r.view, t.id);
         nav("journey");
+        if (entry && draft.complete) {
+          try {
+            const key = submissionKey(t.id, entry.id);
+            const saved = await submission(key, draft.config);
+            const channel = new BroadcastChannel(key);
+            channel.postMessage("saved");
+            channel.close();
+            setSubmitted((old) => ({ ...old, [entry.id]: saved }));
+          } catch {
+            setMessage("보증금 결제는 완료됐어요. 내 여정에서 썰매를 다시 제출해 주세요.");
+            return;
+          }
+        }
+        saveDraft(t.id, []);
       } else paymentKey.current = crypto.randomUUID();
     }
   };
   const visible = trips.filter(
     (t) =>
-      (!query || t.title.includes(query)) && (!onlyOpen || (t.status === "OPEN" && !!t.counts)),
+      (!query.trim() ||
+        [t.title, t.location, ...t.stops].some((text) => text.includes(query.trim()))) &&
+      (!onlyOpen || (t.status === "OPEN" && !!t.counts && t.count < t.target)),
   );
   const canJoin =
     t &&
@@ -648,6 +856,7 @@ export default function PackagePrototype() {
     (transport === "api"
       ? LOCAL_UI && !!detail && canApplyLive(detail)
       : scheduleValid(t) && t.status === "OPEN" && t.count < t.target);
+  const unavailable = !mine && (!canJoin || (transport === "fixture" && data?.guest && !!blocked));
   const footer = (
     <footer className="mt-10 border-t px-section pt-7 pb-8">
       <p className="flex items-center gap-2 font-semibold text-content-subtle">
@@ -739,6 +948,33 @@ export default function PackagePrototype() {
         }}
       />
     );
+  if (t && stage === "studio" && !mine && canJoin) {
+    const proceed = () => setStage(data?.guest ? "stop" : "guest");
+    return (
+      <main
+        data-testid="phone-frame"
+        className="mx-auto h-dvh max-w-app overflow-y-auto bg-background pb-safe-bottom"
+      >
+        <Studio
+          key={t.id}
+          remote={false}
+          disabled={busy}
+          draft={{
+            trip: t.id,
+            back: () => history.back(),
+            skip: () => {
+              saveDraft(t.id, readDraft(t.id).config);
+              proceed();
+            },
+          }}
+          onHang={(config) => {
+            saveDraft(t.id, config, true);
+            proceed();
+          }}
+        />
+      </main>
+    );
+  }
   return (
     <div className="flex min-h-dvh justify-center bg-muted">
       <div
@@ -748,11 +984,21 @@ export default function PackagePrototype() {
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b px-section pt-safe-top">
           <button
-            aria-label={selected ? "여행 목록" : "Noël, Solo 소개"}
-            onClick={() => (selected ? nav("explore") : setLanding(true))}
+            aria-label={selected || landing ? "여행 목록" : "Noël, Solo 소개"}
+            onClick={() => {
+              if (selected || landing) nav("explore");
+              else {
+                setLanding(true);
+                scroll.current?.scrollTo({ top: 0 });
+              }
+            }}
             className="flex size-11 items-center justify-center"
           >
-            {selected ? <ArrowLeft className="size-5" /> : <BusFront className="size-6" />}
+            {selected || landing ? (
+              <ArrowLeft className="size-5" />
+            ) : (
+              <BusFront className="size-6" />
+            )}
           </button>
           <span className="text-xs text-content-subtle">
             {operator ? "운영 시연" : "Noël, Solo"}
@@ -811,11 +1057,16 @@ export default function PackagePrototype() {
           data-testid="phone-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"
         >
+          {transport === "fixture" && !showModes && (
+            <p className="px-section py-2 text-xs text-muted-foreground">
+              가상 참가자와 함께하는 체험으로 실제 예약이나 결제는 없어요.
+            </p>
+          )}
           {showModes && (
             <div className="flex items-center justify-between border-b bg-secondary px-section py-2 text-xs">
               <span>
                 {transport === "fixture"
-                  ? "브라우저 여행 체험 / 실제 예약과 결제 없음"
+                  ? "가상 참가자와 여행 체험 / 실제 예약과 결제 없음"
                   : "로컬 API 테스트 / 실제 예약과 결제 없음"}
               </span>
               <button
@@ -842,7 +1093,7 @@ export default function PackagePrototype() {
               </button>
             </div>
           )}
-          {message && (
+          {message && !stage && !account && (
             <p role="status" className="border-b px-section py-3 text-sm text-primary">
               {message}
             </p>
@@ -982,7 +1233,15 @@ export default function PackagePrototype() {
                   className="mt-5 text-sm underline"
                 />
               </section>
-              {ineligible === t.id && (
+              {unavailable && (
+                <p role="alert" className="px-section text-sm">
+                  {transport === "fixture" && data?.guest && blocked
+                    ? blocked
+                    : t.reason || "현재 신청할 수 없는 일정이에요."}{" "}
+                  다른 일정을 선택해 주세요.
+                </p>
+              )}
+              {unavailable && (
                 <button
                   className="mx-section mb-4 text-sm underline"
                   onClick={() => nav("explore")}
@@ -1051,7 +1310,7 @@ export default function PackagePrototype() {
                       type="search"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="가고 싶은 축제를 찾아보세요"
+                      placeholder="축제 이름이나 지역, 탑승지로 검색"
                       className="h-control-medium w-full rounded-lg border border-stroke-subtle bg-surface px-3 text-label"
                     />
                   </label>
@@ -1118,10 +1377,16 @@ export default function PackagePrototype() {
               {footer}
             </>
           ) : (
-            <section className="p-section">
-              <div className="my-6 flex items-center justify-between">
+            <section className="bg-background px-page pb-6">
+              <div
+                className={
+                  tab === "journey" && data?.entries.length
+                    ? "sr-only"
+                    : "my-6 flex items-center justify-between"
+                }
+              >
                 <h1 className="text-xl font-bold">{tab === "tickets" ? "내 탑승권" : "내 여정"}</h1>
-                {tab === "tickets" && (
+                {showModes && tab === "tickets" && (
                   <div className="flex rounded-lg bg-muted p-1">
                     {[false, true].map((value) => (
                       <button
@@ -1183,6 +1448,15 @@ export default function PackagePrototype() {
                     busy={busy}
                   />
                 </>
+              ) : tab === "tickets" &&
+                data?.entries.length &&
+                !data.entries.some((e) => e.qr && e.seat) ? (
+                <section>
+                  <h2>아직 발급된 탑승권이 없어요</h2>
+                  <Button className="mt-5" onClick={() => nav("journey")}>
+                    내 여정에서 신청 상태 확인
+                  </Button>
+                </section>
               ) : !data?.entries.length ? (
                 <div className="py-8">
                   <p className="font-semibold">아직 신청한 여행이 없어요</p>
@@ -1197,6 +1471,7 @@ export default function PackagePrototype() {
                 <div className="divide-y">
                   {data.entries.map((e) => {
                     const trip = data.trips.find((t) => t.id === e.trip)!;
+                    if (tab === "tickets" && (!e.qr || !e.seat)) return null;
                     if (tab === "tickets" && e.qr && e.seat)
                       return (
                         <PersonalTicket
@@ -1208,37 +1483,89 @@ export default function PackagePrototype() {
                           container={frame}
                           pairs={trip.pairs}
                           occupied={trip.occupied}
+                          seatVisible={seatTrip === trip.id}
+                          onSeatChange={(open) => setSeatTrip(open ? trip.id : "")}
                         />
                       );
                     return (
-                      <article key={e.id} className="py-5">
-                        <h2 className="text-lg font-bold">{trip.title}</h2>
-                        <div className="mt-4">
-                          <JourneySchedule trip={trip} stop={e.stop} />
-                          {tab === "journey" && sleighEntry(data, trip.id)?.id === e.id && (
-                            <Button asChild className="mt-4 h-12 w-full text-base font-semibold">
-                              <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
-                                내 썰매 꾸미기
-                              </a>
-                            </Button>
-                          )}
-                        </div>
-                        <div className="my-4 border-y py-4">
-                          <p className="flex justify-between text-sm font-semibold">
-                            <span>
-                              {e.state !== "ACTIVE"
-                                ? e.state === "EXCLUDED"
-                                  ? "홀수 인원 조정 / 미확정"
-                                  : "신청 취소"
+                      <article key={e.id} className="py-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="text-2xl font-bold text-primary">
+                            {e.state !== "ACTIVE"
+                              ? e.state === "EXCLUDED"
+                                ? "남녀 인원 조정 / 미확정"
+                                : "신청 취소"
+                              : trip.status === "OPEN"
+                                ? "모집 대기 중"
                                 : stateLabel[trip.status]}
+                          </h2>
+                          <span className="rounded-full bg-secondary px-3 py-2 text-caption font-bold text-olive">
+                            {e.seat ? "탑승 확정" : e.state === "ACTIVE" ? "본인 1명" : "신청 종료"}
+                          </span>
+                        </div>
+                        <h3 className="mt-3 text-lg font-bold">{trip.title}</h3>
+                        <p className="text-caption text-olive">
+                          {departureDate(trip.outbound)} / {e.seat ? "타는 곳" : "희망 거점"}{" "}
+                          {e.stop}
+                        </p>
+                        {sleighEntry(data, trip.id)?.id === e.id && (
+                          <section className="mt-4 rounded-2xl border bg-card p-3">
+                            <div className="flex items-center justify-between">
+                              <h3 className="font-bold">나의 썰매</h3>
+                              <Button asChild variant="secondary">
+                                <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
+                                  {submitted[e.id] ? "내 썰매 보기" : "내 썰매 꾸미기"}
+                                </a>
+                              </Button>
+                            </div>
+                            {submitted[e.id] && (
+                              <div className="mt-2 flex justify-center rounded-xl bg-secondary">
+                                <div className="w-44">
+                                  <Scene config={submitted[e.id] ?? []} />
+                                </div>
+                              </div>
+                            )}
+                            <p className="mt-2 text-caption text-olive" role="status">
+                              {nextStep(trip, e, Boolean(submitted[e.id]))}
+                            </p>
+                          </section>
+                        )}
+                        <section className="my-4 rounded-2xl border bg-card p-3">
+                          <div className="flex justify-between">
+                            <h3 className="font-bold">신청 현황</h3>
+                            <span className="text-sm text-olive">
+                              {trip.count}/{trip.target}명
                             </span>
-                            <span>{recruitmentLabel(trip)}</span>
-                          </p>
+                          </div>
+                          {trip.counts && (
+                            <div className="mt-3 grid grid-cols-2 gap-2">
+                              {(["male", "female"] as const).map((gender) => (
+                                <div
+                                  key={gender}
+                                  className="rounded-xl bg-secondary p-3 text-caption text-olive"
+                                >
+                                  {gender === "male" ? "남성" : "여성"} 신청
+                                  <p className="text-xl font-bold text-pine">
+                                    {trip.counts?.[gender]}명
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           <progress
+                            aria-label="모집 인원"
                             value={trip.count}
                             max={trip.target}
-                            className="mt-3 h-1.5 w-full progress-count"
+                            className="my-2 h-2 w-full progress-count"
                           />
+                          <p className="text-sm text-olive">{recruitmentLabel(trip)}</p>
+                        </section>
+                        <div className="my-4">
+                          <JourneySchedule trip={trip} stop={e.stop} />
+                          {e.seat && <RudolphRide matched variant="flight" />}
+                          {e.state === "EXCLUDED" && (
+                            <RudolphRide matched={false} variant="flight" />
+                          )}
                         </div>
                         <p className="text-sm">
                           고정 왕복 요금 {money(trip.price)}
@@ -1259,7 +1586,7 @@ export default function PackagePrototype() {
                             {e.refund === "REQUESTED"
                               ? "요청"
                               : e.refund === "COMPLETED"
-                                ? "테스트 완료"
+                                ? "체험 완료"
                                 : "운영 검토 중"}
                             {e.refundAmount !== undefined ? ` / ${money(e.refundAmount)}` : ""}
                           </p>
@@ -1296,7 +1623,11 @@ export default function PackagePrototype() {
                                 {stamp(new Date(trip.balanceDeadline!).toISOString())}까지 잔금 납부
                                 (실제 청구 없음)
                               </p>
-                              {trip.changedStop && !e.changeAccepted ? (
+                              {!LOCAL_UI && !submitted[e.id] ? (
+                                <p className="mt-3 text-sm text-primary">
+                                  내 썰매를 꾸미고 제출하면 잔금을 결제할 수 있어요.
+                                </p>
+                              ) : trip.changedStop && !e.changeAccepted ? (
                                 <div className="mt-3">
                                   <p className="text-sm">
                                     탑승지가 {trip.changedStop}로 변경됐어요.
@@ -1371,6 +1702,7 @@ export default function PackagePrototype() {
           <div className="shrink-0 border-t border-stroke-subtle bg-surface px-section py-3">
             <MobileBottomSheet
               container={frame}
+              back={stage === "stop" || stage === "payment" ? () => history.back() : undefined}
               open={!!stage}
               onOpenChange={(open) => {
                 if (!open) setStage("");
@@ -1379,7 +1711,7 @@ export default function PackagePrototype() {
                 stage === "guest"
                   ? "비회원 로그인"
                   : stage === "stop"
-                    ? "어디서 탑승할까요?"
+                    ? "신청하기"
                     : "본인 한 자리 신청"
               }
               description={
@@ -1392,20 +1724,20 @@ export default function PackagePrototype() {
               trigger={
                 <Button
                   className="h-12 w-full text-base font-semibold"
-                  disabled={busy || (!mine && !canJoin)}
+                  disabled={busy || unavailable}
                   onClick={(e) => {
                     e.preventDefault();
                     void start();
                   }}
                 >
-                  {mine ? "내 신청 보기" : canJoin ? "참여하기" : "현재 신청할 수 없어요"}
+                  {mine ? "내 신청 보기" : !unavailable ? "참여하기" : "현재 신청할 수 없어요"}
                 </Button>
               }
               footer={
                 stage !== "guest" && (
                   <Button
-                    disabled={busy || !!blocked}
-                    className="h-12 w-full text-base font-semibold"
+                    disabled={busy || !!blocked || !stop || (stage === "stop" && !agreed)}
+                    size="cta"
                     onClick={() => {
                       if (stage === "stop") {
                         if (!stop) setMessage("탑승 거점을 골라 주세요.");
@@ -1416,7 +1748,11 @@ export default function PackagePrototype() {
                       } else void pay(true);
                     }}
                   >
-                    {stage === "payment" ? "보증금 10,000원 결제 체험" : "다음"}
+                    {stage === "payment"
+                      ? failedDeposit
+                        ? "보증금 결제 다시 시도"
+                        : "보증금 10,000원 결제 체험"
+                      : "보증금 결제하기"}
                   </Button>
                 )
               }
@@ -1425,27 +1761,38 @@ export default function PackagePrototype() {
                 guestForm
               ) : stage === "stop" ? (
                 <>
-                  <h2 tabIndex={-1} ref={stageTitle} className="mb-4 font-bold">
-                    {t.title}
+                  <h2
+                    tabIndex={-1}
+                    ref={stageTitle}
+                    className="text-xl font-bold text-primary outline-none"
+                  >
+                    {t.title}에 함께 가요
                   </h2>
-                  <JourneySchedule trip={t} stop={stop || "거점 선택"} />
+                  <p className="mt-1 text-sm text-olive">
+                    {departureDate(t.outbound)} / 서울 출발 / 본인 1명
+                  </p>
+                  <h3 className="mt-3 font-bold">어디에서 탈까요?</h3>
+                  <p className="mt-2 text-caption text-olive">
+                    확정 위치와 시각은 배차 후 알려 드려요.
+                  </p>
                   {blocked && (
                     <p role="alert" className="mt-4 text-sm text-destructive">
                       {blocked}
+                      <Button variant="outline" onClick={() => nav("explore")}>
+                        다른 여행 보기
+                      </Button>
                     </p>
                   )}
-                  <button className="mt-3 min-h-11 text-sm underline" onClick={() => setStage("")}>
-                    이전
-                  </button>
-                  <div className="mt-4">
+                  <div className="mt-2 space-y-2">
                     {t.stops.map((point) => (
                       <label
                         key={point}
-                        className="flex min-h-12 items-center gap-3 border-b text-sm"
+                        className="flex min-h-11 items-center gap-3 rounded-xl border bg-card px-4 text-sm has-checked:border-olive has-checked:shadow-xs"
                       >
                         <input
                           type="radio"
                           name="pickup"
+                          className="size-4 accent-olive"
                           value={point}
                           checked={stop === point}
                           onChange={() => setStop(point)}
@@ -1454,10 +1801,44 @@ export default function PackagePrototype() {
                       </label>
                     ))}
                   </div>
-                  <p className="mt-4 text-caption text-content-subtle">
-                    희망 거점이며 배차 후 확정 위치와 시각을 확인해요. 거점 변경 시 먼저 동의를
-                    구해요.
-                  </p>
+                  <h3 className="mt-3 font-bold">결제</h3>
+                  <dl className="divide-y text-sm text-olive">
+                    <div className="flex justify-between py-2">
+                      <dt>보증금 (지금)</dt>
+                      <dd>{money(DEPOSIT)}</dd>
+                    </div>
+                    <div className="flex justify-between py-2">
+                      <dt>잔금 (배차 후)</dt>
+                      <dd>{money(t.price - DEPOSIT)}</dd>
+                    </div>
+                  </dl>
+                  <div className="rounded-2xl bg-secondary p-4 text-sm">
+                    <strong>결제 전에 확인해 주세요</strong>
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-caption">
+                      <li>왕복 {money(t.price)}에 보증금이 포함돼요.</li>
+                      <li>
+                        가는 편 {when(t.outbound, t.time)}
+                        <br />
+                        오는 편 {when(t.inbound, t.returnTime)}
+                      </li>
+                      <li>보증금 결제 순으로 참여가 확정돼요. 실제 청구는 없어요.</li>
+                      <li>
+                        {readDraft(t.id).complete
+                          ? "결제하면 썰매가 제출돼 수정할 수 없어요."
+                          : "잔금을 내기 전 내 여정에서 썰매를 제출해 주세요."}
+                      </li>
+                      <li>거점 변경 시 동의를 구해요. 배차 실패 시 전액 환불을 요청해요.</li>
+                    </ul>
+                  </div>
+                  <label className="mt-2 flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-olive"
+                      checked={agreed}
+                      onChange={(e) => setAgreed(e.target.checked)}
+                    />
+                    위 내용을 확인했어요
+                  </label>
                 </>
               ) : (
                 <>
@@ -1480,16 +1861,19 @@ export default function PackagePrototype() {
                     </div>
                   </dl>
                   <p className="text-caption leading-relaxed text-content-subtle">
+                    {readDraft(t.id).complete &&
+                      "결제 성공 시 썰매가 제출되며 이후 수정할 수 없어요. "}
                     보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>
                   {transport === "fixture" && (
-                    <button className="mt-4 text-sm underline" onClick={() => void pay(false)}>
+                    <button
+                      disabled={busy}
+                      className="mt-4 text-sm underline"
+                      onClick={() => void pay(false)}
+                    >
                       결제 실패 체험
                     </button>
                   )}
-                  <button className="mt-4 ml-4 text-sm underline" onClick={() => setStage("stop")}>
-                    이전
-                  </button>
                 </>
               )}
               {message && (
@@ -1606,7 +1990,10 @@ function LiveJourneys({
               {
                 recruiting: "모집 중",
                 waiting_dispatch: "배차 대기",
-                balance_due: "잔금 납부 대기",
+                balance_due:
+                  e.payment.balance === "paid"
+                    ? "잔금 납부 완료 / 좌석 배정 대기"
+                    : "잔금 납부 대기",
                 ticketed: "탑승 확정",
                 cancelled: "신청 취소",
               }[e.status]
@@ -1629,7 +2016,7 @@ function LiveJourneys({
                 className="mt-4 w-full"
                 onClick={() => onBalance(e.applicationId)}
               >
-                잔금 테스트 결제
+                {e.payment.balance === "paid" ? "좌석 배정 다시 확인" : "잔금 테스트 결제"}
               </Button>
             </>
           )}
@@ -1656,7 +2043,7 @@ function LiveJourneys({
                   not_enough_people: "모집 목표 미달",
                   dispatch_failed: "차량 확보 또는 행사 운영 취소",
                   balance_expired: "잔금 기한 만료",
-                  odd_number: "최종 홀수 인원 조정",
+                  odd_number: "최종 남녀 인원 조정",
                   user_cancelled: "본인 신청 취소",
                 }[e.cancelReason]
               }
@@ -1664,7 +2051,7 @@ function LiveJourneys({
           )}
           {e.refund && (
             <p className="mt-3 text-sm text-primary">
-              환불 {e.refund === "requested" ? "요청" : "테스트 완료"}
+              환불 {e.refund === "requested" ? "요청" : "체험 완료"}
             </p>
           )}
           {e.refundReview && <p className="mt-3 text-sm">환불 운영 검토 중</p>}

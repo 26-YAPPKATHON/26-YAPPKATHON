@@ -38,7 +38,7 @@ export function packageFixture(now = Date.now()): PackageState {
         status: "OPEN",
         pairs: physicalPairs(),
         replacement: false,
-        operator: "로컬 테스트 운행 담당",
+        operator: "",
       };
     }),
     people: [],

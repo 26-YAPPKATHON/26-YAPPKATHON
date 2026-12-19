@@ -46,32 +46,6 @@ test(
     } = JSON.parse(
       execFileSync("pnpm", ["exec", "tsx", "scripts/noel-seed.ts"], { encoding: "utf8" }),
     );
-    async function apply(cookie: string, trip: string, gender: string) {
-      const res = await call("festivals/" + trip + "/applications", cookie, "POST", {
-        stopId: "stop-seoul",
-        gender,
-      });
-      assert.equal(res.status, 201);
-      return "me/applications/" + res.data.applicationId;
-    }
-    async function participant(gender: string, trip: string) {
-      const { cookie } = await call("demo/session", "", "POST", { birthYear: 1998 });
-      assert.ok(cookie);
-      assert.equal(
-        (
-          await call("me/profile", cookie, "PUT", {
-            gender,
-            mbti: "E",
-            interests: ["사진"],
-            avoid: ["any"],
-            intro: "축제를 함께 즐겨요",
-          })
-        ).status,
-        200,
-      );
-      const path = await apply(cookie, trip, gender);
-      return { cookie, path, url: path + "/sleigh" };
-    }
     const people = [];
     for (const gender of ["female", "female", "male", "male"])
       people.push(await participant(gender, medium));
@@ -114,9 +88,9 @@ test(
       await page.getByRole("button", { name: "금색 공", exact: true }).click();
       page.on("dialog", (d) => d.accept());
       await page.getByRole("button", { name: "썰매 제출하기" }).click();
-      await page.getByText("내 썰매를 저장했어요").waitFor();
+      await page.getByText("내 썰매를 제출했어요").waitFor();
       await page.reload();
-      await page.getByText("내 썰매를 저장했어요").waitFor();
+      await page.getByText("내 썰매를 제출했어요").waitFor();
       assert.equal(await page.getByRole("img", { name: "금색 공 장식 썰매" }).count(), 1);
       assert.deepEqual((await call(otherTrip + "/sleigh", me.cookie)).data, {
         decorations: [{ id: "gold-ball", x: 200, y: 151 }],
@@ -136,7 +110,8 @@ test(
       (await call("demo/festivals/" + medium + "/dispatch", me.cookie, "POST")).status,
       200,
     );
-    assert.equal((await call(me.path + "/balance", me.cookie, "POST")).status, 200);
+    for (const person of people)
+      assert.equal((await call(person.path + "/balance", person.cookie, "POST")).status, 200);
     const tickets = await Promise.all(people.map((p) => call(p.path + "/ticket", p.cookie)));
     assert.deepEqual(
       tickets.map((t) => t.data.seat.number),
@@ -187,3 +162,86 @@ test(
     );
   },
 );
+
+async function apply(cookie: string, trip: string, gender: string) {
+  const res = await call("festivals/" + trip + "/applications", cookie, "POST", {
+    stopId: "stop-seoul",
+    gender,
+  });
+  assert.equal(res.status, 201);
+  return "me/applications/" + res.data.applicationId;
+}
+async function participant(gender: string, trip: string) {
+  const { cookie } = await call("demo/session", "", "POST", { birthYear: 1998 });
+  assert.ok(cookie);
+  assert.equal(
+    (
+      await call("me/profile", cookie, "PUT", {
+        gender,
+        mbti: "E",
+        interests: ["사진"],
+        avoid: ["any"],
+        intro: "축제를 함께 즐겨요",
+      })
+    ).status,
+    200,
+  );
+  const path = await apply(cookie, trip, gender);
+  return { cookie, path, url: path + "/sleigh" };
+}
+for (const late of [true, false])
+  test(
+    late
+      ? "10명 중 한 명이 늦게 제출해도 기존 네 쌍은 유지하고 마지막 한 쌍만 추가한다"
+      : "10명 전원 제출 시 다섯 쌍을 발권하고 점수는 공개하지 않는다",
+    { skip: process.env.NOEL_LOCAL_DEMO !== "1" },
+    async () => {
+      const {
+        packages: [trip],
+      } = JSON.parse(
+        execFileSync("pnpm", ["exec", "tsx", "scripts/noel-seed.ts", "--ten"], {
+          encoding: "utf8",
+        }),
+      );
+      const people: Awaited<ReturnType<typeof participant>>[] = [];
+      for (let i = 0; i < 10; i++) {
+        const person = await participant(i < 5 ? "female" : "male", trip);
+        people.push(person);
+        if (!late || i < 9)
+          assert.equal((await call(person.url, person.cookie, "POST", i % 2 ? a : b)).status, 200);
+      }
+      assert.equal(
+        (await call("demo/festivals/" + trip + "/dispatch", people[0].cookie, "POST")).status,
+        200,
+      );
+      const pay = (i: number) => call(people[i].path + "/balance", people[i].cookie, "POST");
+      const tickets = () => Promise.all(people.map((p) => call(p.path + "/ticket", p.cookie)));
+      const first = await pay(0);
+      assert.equal(first.data.hasTicket, false);
+      if (late) assert.equal((await pay(9)).status, 409);
+      for (let i = 1; i < 9; i++) assert.equal((await pay(i)).status, 200);
+      const before = await tickets();
+      if (late) {
+        assert.deepEqual(
+          before.map((t) => t.status),
+          [200, 200, 200, 200, 409, 200, 200, 200, 200, 409],
+        );
+        assert.equal((await call(people[9].url, people[9].cookie, "POST", b)).status, 200);
+      }
+      await Promise.all([pay(9), pay(9)]);
+      const after = await tickets();
+      assert.equal(new Set(after.map((t) => t.data.seat.number)).size, 10);
+      for (const [i, t] of after.entries()) {
+        assert.equal(t.status, 200);
+        if (before[i].status === 200) assert.deepEqual(t.data, before[i].data);
+        assert.doesNotMatch(
+          JSON.stringify(t.data),
+          /score|commonOrnaments|womanId|manId|decorations/,
+        );
+        assert.equal(
+          after.find((other) => other.data.seat.number === t.data.mateSeat)?.data.mateSeat,
+          t.data.seat.number,
+        );
+      }
+    },
+  );

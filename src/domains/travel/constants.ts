@@ -30,5 +30,6 @@ export const errorStatus: Record<string, number> = {
   FESTIVAL_FULL: 409,
   ALREADY_APPLIED: 409,
   INVALID_STATE: 409,
+  SLEIGH_REQUIRED: 409,
   SERVER_ERROR: 500,
 };

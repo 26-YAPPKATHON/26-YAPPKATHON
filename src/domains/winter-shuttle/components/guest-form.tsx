@@ -71,7 +71,7 @@ export function GuestForm({
         />
         {submitted && !valid && (
           <p id="age-error" role="alert" className="mt-2 text-sm text-destructive">
-            {age ? "1부터 120까지 정수로 입력해 주세요." : "만 나이를 입력해 주세요."}
+            {age ? "1부터 120까지 숫자로 입력해 주세요." : "만 나이를 입력해 주세요."}
           </p>
         )}
       </div>
