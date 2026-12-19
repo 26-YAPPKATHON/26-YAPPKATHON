@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import test from "node:test";
+import { chromium } from "@playwright/test";
+import { submittedPairs } from "../src/domains/travel/sleigh";
+import { similarity } from "../src/domains/sleigh/matching";
+
+const base = "http://127.0.0.1:3186";
+const layout = (...ids: string[]) => ids.map((id, i) => ({ id, x: 130 + i * 70, y: 151 }));
+const a = layout("gold-ball", "pinecone"),
+  b = layout("green-bow", "gingerbread");
+test("장식 유사도와 팀 매칭 점수를 구분한다", () => {
+  for (const [other, jaccard, score] of [
+    [a, 1, 8],
+    [layout("gold-ball", "pinecone", "blue-present"), 2 / 3, 8],
+    [layout("gold-ball", "silver-ball"), 1 / 3, 5],
+    [b, 0, 2],
+  ] as const) {
+    const rows = [a, other].map((decorations, i) => ({
+      id: String(i),
+      account: { birthYear: 1998, profile: { gender: i ? "male" : "female" } },
+      sleigh: { decorations },
+    }));
+    assert.equal(similarity(a, other), jaccard);
+    assert.equal(submittedPairs(rows)?.[0].score, score);
+  }
+});
+async function call(path: string, cookie = "", method = "GET", body?: unknown) {
+  const res = await fetch(base + "/api/" + path, {
+    method,
+    headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return {
+    status: res.status,
+    data: await res.json(),
+    cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "",
+  };
+}
+test(
+  "신청별 최초 저장, 접근 제한과 서버 발권",
+  { skip: process.env.NOEL_LOCAL_DEMO !== "1" },
+  async () => {
+    const {
+      packages: [small, medium, large],
+    } = JSON.parse(
+      execFileSync("pnpm", ["exec", "tsx", "scripts/noel-seed.ts"], { encoding: "utf8" }),
+    );
+    async function apply(cookie: string, trip: string, gender: string) {
+      const res = await call("festivals/" + trip + "/applications", cookie, "POST", {
+        stopId: "stop-seoul",
+        gender,
+      });
+      assert.equal(res.status, 201);
+      return "me/applications/" + res.data.applicationId;
+    }
+    async function participant(gender: string, trip: string) {
+      const { cookie } = await call("demo/session", "", "POST", { birthYear: 1998 });
+      assert.ok(cookie);
+      assert.equal(
+        (
+          await call("me/profile", cookie, "PUT", {
+            gender,
+            mbti: "E",
+            interests: ["사진"],
+            avoid: ["any"],
+            intro: "축제를 함께 즐겨요",
+          })
+        ).status,
+        200,
+      );
+      const path = await apply(cookie, trip, gender);
+      return { cookie, path, url: path + "/sleigh" };
+    }
+    const people = [];
+    for (const gender of ["female", "female", "male", "male"])
+      people.push(await participant(gender, medium));
+    const [me, other] = people;
+    assert.equal((await call(me.url)).status, 401);
+    for (const method of ["GET", "POST"])
+      assert.equal(
+        (await call(me.url, other.cookie, method, method === "POST" ? a : undefined)).status,
+        403,
+      );
+    for (const invalid of [
+      [],
+      [a[0], a[0]],
+      layout("star"),
+      [{ ...a[0], score: 10 }],
+      [{ ...a[0], src: "/bad" }],
+    ])
+      assert.equal((await call(me.url, me.cookie, "POST", invalid)).status, 400);
+    const results = await Promise.all([a, a, b].map((x) => call(me.url, me.cookie, "POST", x)));
+    const stored = (await call(me.url, me.cookie)).data.decorations;
+    for (const [i, r] of results.entries()) {
+      const same = stored[0].id === (i === 2 ? b : a)[0].id;
+      assert.equal(r.status, same ? 200 : 409);
+      if (same) assert.deepEqual(r.data, { ok: true });
+    }
+    const otherTrip = await apply(me.cookie, small, "female");
+    assert.deepEqual((await call(otherTrip + "/sleigh", me.cookie)).data, { decorations: null });
+    const browser = await chromium.launch({ channel: "chrome" });
+    try {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      await page
+        .context()
+        .addCookies([{ name: "noel_session", value: me.cookie.split("=")[1], url: base }]);
+      await page.addInitScript(() => sessionStorage.setItem("noel-transport", "api"));
+      await page.goto(base + "/sleigh?trip=" + small);
+      await page.getByRole("button", { name: "금색 공", exact: true }).click();
+      page.on("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "썰매 제출하기" }).click();
+      await page.getByText("내 썰매를 저장했어요").waitFor();
+      await page.reload();
+      await page.getByText("내 썰매를 저장했어요").waitFor();
+      assert.equal(await page.getByRole("img", { name: "금색 공 장식 썰매" }).count(), 1);
+      assert.deepEqual((await call(otherTrip + "/sleigh", me.cookie)).data, {
+        decorations: [{ id: "gold-ball", x: 200, y: 151 }],
+      });
+    } finally {
+      await browser.close();
+    }
+    assert.equal((await call(otherTrip, me.cookie, "DELETE")).status, 200);
+    assert.equal((await call(otherTrip + "/sleigh", me.cookie)).status, 409);
+    const different = stored[0].id === a[0].id ? b : a;
+    for (const [i, p] of people.entries()) {
+      const config = i === 0 || i === 3 ? stored : different;
+      assert.deepEqual((await call(p.url, p.cookie, "POST", config)).data, { ok: true });
+      assert.deepEqual((await call(p.url, p.cookie)).data, { decorations: config });
+    }
+    assert.equal(
+      (await call("demo/festivals/" + medium + "/dispatch", me.cookie, "POST")).status,
+      200,
+    );
+    assert.equal((await call(me.path + "/balance", me.cookie, "POST")).status, 200);
+    const tickets = await Promise.all(people.map((p) => call(p.path + "/ticket", p.cookie)));
+    assert.deepEqual(
+      tickets.map((t) => t.data.seat.number),
+      ["1A", "1D", "1C", "1B"],
+    );
+    assert.deepEqual(
+      tickets.map((t) => t.data.mateSeat),
+      ["1B", "1C", "1D", "1A"],
+    );
+    const layouts = [
+      a,
+      layout("green-bow", "blue-present"),
+      layout("gingerbread"),
+      a,
+      layout("green-bow", "silver-ball"),
+      layout("silver-ball"),
+    ];
+    const rows: {
+      id: string;
+      account: { birthYear: number; profile: { gender: string } };
+      sleigh: { decorations: ReturnType<typeof layout> };
+    }[] = [];
+    for (const [i, config] of layouts.entries()) {
+      const gender = i < 3 ? "female" : "male";
+      const rider = await participant(gender, large);
+      assert.deepEqual((await call(rider.url, rider.cookie, "POST", config)).data, { ok: true });
+      const { decorations } = (await call(rider.url, rider.cookie)).data;
+      rows.push({
+        id: String(i),
+        account: { birthYear: 1998, profile: { gender } },
+        sleigh: { decorations },
+      });
+    }
+    const pairs = submittedPairs(rows);
+    assert.deepEqual(
+      pairs?.map((pair) => [pair.womanId, pair.manId, pair.score]),
+      [
+        ["0", "3", 8],
+        ["1", "4", 5],
+        ["2", "5", 2],
+      ],
+    );
+    assert.deepEqual(
+      rows
+        .slice(0, 3)
+        .map((r, i) => similarity(r.sleigh.decorations, rows[i + 3].sleigh.decorations)),
+      [1, 1 / 3, 0],
+    );
+  },
+);

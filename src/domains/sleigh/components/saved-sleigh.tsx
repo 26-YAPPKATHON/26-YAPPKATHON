@@ -12,9 +12,11 @@ export default function SavedSleigh({
   trip,
   entry,
   verify,
+  remoteSubmission,
 }: {
   trip: string;
   entry: string;
+  remoteSubmission?: (entry: string, draft?: Config) => Promise<Config | null>;
   verify: () => Promise<string | null>;
 }) {
   const key = `sleigh-png-v1:${trip}:${entry}`;
@@ -26,7 +28,7 @@ export default function SavedSleigh({
     const channel = new BroadcastChannel(key);
     async function restore() {
       try {
-        const stored = await submission(key);
+        const stored = remoteSubmission ? await remoteSubmission(entry) : await submission(key);
         if (active) setSaved((old) => old ?? stored);
       } catch {
         if (active) setError("저장 공간을 확인하고 새로고침해 주세요.");
@@ -40,7 +42,7 @@ export default function SavedSleigh({
       channel.close();
       window.removeEventListener("pageshow", restore);
     };
-  }, [key]);
+  }, [key, entry, remoteSubmission]);
   async function hang(config: Config) {
     if (busy || saved || !window.confirm("제출하면 수정할 수 없어요. 이 썰매를 최종 제출할까요?"))
       return;
@@ -48,13 +50,22 @@ export default function SavedSleigh({
     try {
       if ((await verify()) !== entry) return;
       setError("");
-      const next = await submitSleigh(config.map((s) => s.id));
-      if (!next.ok) throw Error();
-      if ((await verify()) !== entry) return;
-      const stored = await submission(key, config);
+      if (!remoteSubmission) {
+        const next = await submitSleigh(config.map((s) => s.id));
+        if (!next.ok) throw Error();
+        if ((await verify()) !== entry) return;
+      }
+      const stored = remoteSubmission
+        ? await remoteSubmission(entry, config)
+        : await submission(key, config);
       if (!stored) throw Error();
       setSaved(stored);
-      if (JSON.stringify(stored) !== JSON.stringify(config))
+      if (
+        stored.length !== config.length ||
+        stored.some(
+          ({ id, x, y }, i) => id !== config[i].id || x !== config[i].x || y !== config[i].y,
+        )
+      )
         setError("이미 제출한 썰매를 보여 드려요.");
       const channel = new BroadcastChannel(key);
       channel.postMessage("saved");
@@ -83,7 +94,7 @@ export default function SavedSleigh({
           />
         </p>
       ) : !saved ? (
-        <Studio disabled={busy} onHang={hang} />
+        <Studio remote={!!remoteSubmission} disabled={busy} onHang={hang} />
       ) : (
         <section className="px-section">
           <h1 className="text-xl font-bold">내 썰매를 저장했어요</h1>

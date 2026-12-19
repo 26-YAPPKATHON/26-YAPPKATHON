@@ -103,7 +103,18 @@ model Application {
   ticketReference String        @unique @default(uuid())
   createdAt       DateTime      @default(now()) @db.Timestamptz
 
+  sleigh          SleighSubmission?
+
   @@unique([accountId, packageId])
   @@unique([packageId, seat])
   @@map("noel_applications")
+}
+
+model SleighSubmission {
+  applicationId String      @id @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id])
+  decorations   Json
+  submittedAt   DateTime    @default(now()) @db.Timestamptz
+
+  @@map("noel_sleigh_submissions")
 }
