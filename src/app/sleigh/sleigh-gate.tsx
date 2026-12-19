@@ -100,7 +100,10 @@ export default function SleighGate({ trip }: { trip: string }) {
             여행 신청 후 썰매를 꾸밀 수 있어요
           </h1>
           <Button asChild className="h-12 w-full text-base font-semibold">
-            <Link href="/" onClick={() => sessionStorage.removeItem("noel-current-screen")}>
+            <Link
+              href="/prototype"
+              onClick={() => sessionStorage.removeItem("noel-current-screen")}
+            >
               여행 둘러보기
             </Link>
           </Button>

@@ -25,11 +25,14 @@ export function AppFrame({ children, className }: { children: ReactNode; classNa
 export function AppBar({
   title,
   backHref,
+  logoHref,
   action,
   className,
 }: {
   title?: string;
   backHref?: string;
+  /** 로고를 눌렀을 때 갈 주소. 없으면 로고는 링크가 아니다. */
+  logoHref?: string;
   action?: ReactNode;
   className?: string;
 }) {
@@ -52,6 +55,10 @@ export function AppBar({
         )}
         {title ? (
           <h1 className="truncate text-label font-bold text-foreground">{title}</h1>
+        ) : logoHref ? (
+          <Link href={logoHref}>
+            <BrandLogo />
+          </Link>
         ) : (
           <BrandLogo />
         )}

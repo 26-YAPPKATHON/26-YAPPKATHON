@@ -50,7 +50,7 @@ GitHub `26-YAPPKATHON/26-YAPPKATHON` 연결은 실패했으며 현재 **Git Repo
 3. Node 26과 pnpm 12.26.0을 설치하고 frozen lockfile 설치, `pnpm check`를 수행한다. Vercel CLI 버전을 고정한다.
 4. 공식 외부 CI 절차의 `vercel pull --environment=preview`, `vercel build`, `vercel deploy --prebuilt` 순서를 검토한다. 이 단계는 원격 환경변수를 가져오므로 사용자 실행 시에만 허용한다. `--prod`는 사용하지 않는다.
 5. `NEXT_PUBLIC_NAVER_MAP_KEY_ID`를 build 단계의 환경변수로 주입하고 누락 시 값 출력 없이 실패시킨다. Preview DB와 지도 허용 도메인을 확인한다.
-6. 사용자가 Preview 실행을 승인한 후 수동 실행한다. `/`와 지도 SDK 로딩, 허용 도메인, `/memos` 조회를 확인한다. 메모 쓰기는 별도 승인된 테스트 데이터로만 검증한다.
+6. 사용자가 Preview 실행을 승인한 후 수동 실행한다. `/`(→ `/landing`)와 지도 SDK 로딩, 허용 도메인, `/memos` 조회를 확인한다. 메모 쓰기는 별도 승인된 테스트 데이터로만 검증한다.
 7. 키 또는 빌드 변수를 바꾸면 새 빌드부터 같은 Preview 절차를 반복한다. 기존 산출물의 재사용으로 공개 키가 갱신되지는 않는다.
 8. Production 승격과 DB migration은 별도 승인과 검증 대상으로 남긴다.
 
