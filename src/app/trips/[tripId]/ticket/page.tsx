@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import type { BoardingPass, BoardingStatus } from "@/domains/boarding/constants";
 import { BoardingPointSheet } from "@/domains/boarding/components/boarding-point-sheet";
 import { TicketCard } from "@/domains/boarding/components/ticket-card";
+import { TripOverviewSheet } from "@/domains/boarding/components/trip-overview-sheet";
 import { getBoardingPass } from "@/domains/boarding/queries";
 import { findBoardingPoint } from "@/lib/boarding-points";
+import { routes } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "탑승권 | Noël, Solo" };
 
@@ -20,7 +22,7 @@ export default async function TicketPage({ params }: PageProps<"/trips/[tripId]/
   if (pass.status !== "issued") return <NotIssued pass={pass} />;
 
   const point = findBoardingPoint(pass.boardingPointId);
-  const seatHref = `/trips/${encodeURIComponent(pass.tripId)}/seat`;
+  const seatHref = routes.seat(pass.tripId);
 
   return (
     <AppFrame className="bg-ticket">
@@ -39,40 +41,24 @@ export default async function TicketPage({ params }: PageProps<"/trips/[tripId]/
           <ChevronRight aria-hidden="true" className="size-5.5" />
         </Link>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {point ? (
-            <BoardingPointSheet point={point} triggerClassName={outlineClass} />
-          ) : (
-            <OutlineLink href={null}>타는 곳 지도</OutlineLink>
+        <div className="flex gap-2.5">
+          {point && (
+            <BoardingPointSheet
+              point={point}
+              departureTime={pass.departureTime}
+              triggerClassName={outlineClass}
+            />
           )}
-          <OutlineLink href={pass.contact.href}>여행 개요 · 문의</OutlineLink>
+          <TripOverviewSheet pass={pass} triggerClassName={outlineClass} />
         </div>
       </main>
     </AppFrame>
   );
 }
 
+/** 올리브 바탕 위 테두리 버튼 */
 const outlineClass =
-  "h-11.5 rounded-md border-ticket-foreground bg-transparent text-base text-ticket-foreground shadow-none hover:bg-ticket-foreground/10 hover:text-ticket-foreground";
-
-/** 올리브 바탕 위 테두리 버튼. 주소가 정해지지 않았으면(null) 비활성으로 둔다. */
-function OutlineLink({ href, children }: { href: string | null; children: string }) {
-  if (!href) {
-    return (
-      <Button variant="outline" disabled className={outlineClass}>
-        {children}
-        <span className="sr-only">(준비 중)</span>
-      </Button>
-    );
-  }
-  return (
-    <Button variant="outline" asChild className={outlineClass}>
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
-    </Button>
-  );
-}
+  "h-11.5 flex-1 rounded-md border-ticket-foreground bg-transparent text-base text-ticket-foreground shadow-none hover:bg-ticket-foreground/10 hover:text-ticket-foreground";
 
 const NOT_ISSUED_COPY: Record<
   Exclude<BoardingStatus, "issued">,
@@ -100,7 +86,7 @@ function NotIssued({ pass }: { pass: BoardingPass }) {
   const copy = NOT_ISSUED_COPY[pass.status as Exclude<BoardingStatus, "issued">];
   return (
     <AppFrame>
-      <AppBar title="탑승권" backHref="/" />
+      <AppBar title="탑승권" backHref={routes.me} />
       <main className="flex flex-1 flex-col items-center justify-center gap-3 px-page py-10 text-center">
         <span className="grid size-14 place-items-center rounded-full bg-secondary text-primary">
           <TicketX aria-hidden="true" className="size-7" />
@@ -109,7 +95,7 @@ function NotIssued({ pass }: { pass: BoardingPass }) {
         <h2 className="text-heading text-primary">{copy.title}</h2>
         <p className="text-body break-keep text-muted-foreground">{copy.body}</p>
         <Button asChild size="cta" className="mt-4">
-          <Link href="/">홈으로 가기</Link>
+          <Link href={routes.trips}>홈으로 가기</Link>
         </Button>
       </main>
     </AppFrame>

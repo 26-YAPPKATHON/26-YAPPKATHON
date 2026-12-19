@@ -355,7 +355,7 @@ function DomainGuide({
       <p className="text-sm leading-relaxed">{guideContent[topic]}</p>
       {topic === "이용 도움말" && LOCAL_UI && (
         <>
-          <Link href="/?panel=operator" className="mt-6 block text-sm underline">
+          <Link href="/prototype?panel=operator" className="mt-6 block text-sm underline">
             분리된 운영 테스트 화면
           </Link>
           <button
@@ -543,7 +543,7 @@ export default function PackagePrototype({
                       ? "studio"
                       : "",
                 };
-            history.replaceState({ noel: screen }, "", "/");
+            history.replaceState({ noel: screen }, "", "/prototype");
           }
           restore(r.view);
           setReady(true);
@@ -1185,7 +1185,7 @@ export default function PackagePrototype({
                   </div>
                 </>
               )}
-              <Link href="/" className="mt-8 block text-sm underline">
+              <Link href="/prototype" className="mt-8 block text-sm underline">
                 일반 화면으로 돌아가기
               </Link>
             </section>

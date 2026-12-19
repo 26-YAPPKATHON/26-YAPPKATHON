@@ -23,7 +23,7 @@ try {
       await dialog.getByRole("button", { name: "비회원 로그인", exact: true }).click();
     };
     try {
-      assert.equal((await p.goto(origin)).status(), 200);
+      assert.equal((await p.goto(origin + "/prototype")).status(), 200);
       await p.waitForLoadState("networkidle");
       await click("버스 소개팅 시작하기");
       await click("Noël, Solo 소개");

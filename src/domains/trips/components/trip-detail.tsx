@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CountProgress, InfoList, InfoRow, Notice, PageHeading } from "@/components/noel/content";
+import { routes } from "@/lib/routes";
 import type { TripDetail, TripStatus } from "../constants";
 import { boardingLabel, TripBoardingSection } from "./trip-boarding";
 
@@ -19,7 +21,7 @@ const fromDay = (day: string) => {
 const dayWithWeekday = (date: Date, timeZone: string) => {
   const parts = new Intl.DateTimeFormat("ko-KR", {
     timeZone,
-    month: "long",
+    month: "numeric",
     day: "numeric",
     weekday: "short",
   }).formatToParts(date);
@@ -38,6 +40,15 @@ const formatTime = (iso: string) =>
     minute: "2-digit",
     hourCycle: "h23",
   }).format(new Date(iso));
+
+/** 버스 시각. 밤 버스처럼 방문일과 날짜가 다르면 "12월 31일 (목) 23:30"으로 날짜도 보여 준다. */
+const formatBusTime = (iso: string, visitDate: string | null) => {
+  const date = new Date(iso);
+  const day = dayWithWeekday(date, "Asia/Seoul");
+  return visitDate && formatVisitDate(visitDate) === day
+    ? formatTime(iso)
+    : `${day} ${formatTime(iso)}`;
+};
 
 /** "12.24 ~ 12.27". 해가 바뀌면 연도를 붙인다. */
 const formatPeriod = (start: string, end: string) => {
@@ -105,8 +116,13 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
         <InfoList className="border-b">
           <InfoRow label="축제 기간">{formatPeriod(festival.startDate, festival.endDate)}</InfoRow>
           <InfoRow label="버스 출발 시각">
-            {outbound.departAt ? formatTime(outbound.departAt) : "배차 후 확정"}
+            {outbound.departAt ? formatBusTime(outbound.departAt, trip.visitDate) : "배차 후 확정"}
           </InfoRow>
+          {trip.returnDepartAt && (
+            <InfoRow label="돌아오는 버스">
+              {formatBusTime(trip.returnDepartAt, trip.visitDate)} 축제장 출발
+            </InfoRow>
+          )}
           <InfoRow label="탑승 거점">{boardingLabel(trip)}</InfoRow>
           <InfoRow label="예상 비용 · 보증금">
             {trip.fare !== null ? won(trip.fare) : pending("비용 미정")}
@@ -117,8 +133,7 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
             {trip.deadlineAt ? deadline(trip.deadlineAt) : pending("기한 미정")}
           </InfoRow>
           <InfoRow label="참여 조건">
-            성별 무관 ·{" "}
-            {trip.ageRange ? `만 ${trip.ageRange.min}~${trip.ageRange.max}세` : "연령 미정"}
+            성별 무관 · 만 {trip.ageRange.min}~{trip.ageRange.max}세
           </InfoRow>
         </InfoList>
         <a
@@ -150,24 +165,19 @@ function deadline(iso: string): ReactNode {
   return `${dayWithWeekday(date, "Asia/Seoul")} ${formatTime(iso)}까지`;
 }
 
-/** 하단 주요 버튼. 상태에 따라 참여 링크 또는 비활성 버튼. */
-export function TripDetailCta({
-  trip,
-  demo,
-}: {
-  trip: TripDetail;
-  demo?: { id: string; date: string; fare: number };
-}) {
-  if (demo)
+/** 하단 주요 버튼. 이미 신청했으면 내 신청(JOIN-06), 모집 중이면 썰매 꾸미기로 간다. 그 밖은 비활성. */
+export function TripDetailCta({ trip, applied }: { trip: TripDetail; applied: boolean }) {
+  if (applied)
     return (
-      <>
-        <p className="text-caption text-olive">
-          왕복 체험 일정 {demo.date} / {demo.fare.toLocaleString("ko-KR")}원 / 실제 예약 아님
-        </p>
-        <Button asChild size="cta">
-          <a href={`/?decorate=${encodeURIComponent(demo.id)}`}>참여하기</a>
-        </Button>
-      </>
+      <Button asChild size="cta">
+        <Link href={routes.status(trip.id)}>내 신청 보기</Link>
+      </Button>
+    );
+  if (trip.status === "recruiting")
+    return (
+      <Button asChild size="cta">
+        <Link href={routes.sleigh(trip.id)}>혼자 참여하기</Link>
+      </Button>
     );
   return (
     <Button size="cta" disabled>

@@ -11,7 +11,7 @@ try {
   p.setDefaultTimeout(10000);
   const button = (name) => p.getByRole("button", { name, exact: true });
   const click = (name) => button(name).click();
-  assert.equal((await p.goto(url + "/?decorate=market")).status(), 200);
+  assert.equal((await p.goto(url + "/prototype?decorate=market")).status(), 200);
   await button("완성하고 신청하기").waitFor();
   assert.ok(await button("완성하고 신청하기").isDisabled());
   await p.waitForLoadState("networkidle");

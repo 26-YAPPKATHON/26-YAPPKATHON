@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { AppBar, AppFrame } from "@/components/noel/app-shell";
 import { PageHeading } from "@/components/noel/content";
 import { EXCEPTION_REASONS, EXCEPTION_REASON_KEYS } from "@/domains/exceptions/constants";
+import { routes } from "@/lib/routes";
 
 export const metadata = { title: "예외 상황 화면 | Noël, Solo" };
 
@@ -22,7 +23,7 @@ export default function Page() {
             return (
               <li key={key}>
                 <Link
-                  href={`/notices/${slug}`}
+                  href={routes.notice(slug)}
                   className="flex min-h-12 items-center justify-between gap-3 px-4 py-3 text-body font-semibold hover:bg-accent"
                 >
                   <span>{title}</span>

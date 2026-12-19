@@ -20,7 +20,7 @@ try {
     p.on("dialog", (d) => d.accept());
     p.on("pageerror", (e) => console.log(e.message));
     try {
-      assert.equal((await p.goto(origin)).status(), 200);
+      assert.equal((await p.goto(origin + "/prototype")).status(), 200);
       await p.waitForLoadState("networkidle");
       await click("버스 소개팅 시작하기");
       const initial = p.getByText("남 4/5 여 4/5", { exact: true }).first();
