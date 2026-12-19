@@ -1,8 +1,21 @@
 "use server";
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { validConfig, type Config } from "./constants";
-import { demoAdapter } from "./matching";
+import { samples, validConfig, type Config } from "./constants";
+import { demoAdapter, sampleTree, similarity } from "./matching";
+
+export async function previewTree(ids: unknown) {
+  if (
+    !Array.isArray(ids) ||
+    ids.length < 1 ||
+    ids.length > 3 ||
+    !ids.every((id) => typeof id === "string")
+  )
+    throw Error("잘못된 장식이에요.");
+  const config = Array.from(ids, (id, i) => ({ id, x: 130 + i * 70, y: 151 }));
+  if (!validConfig(config)) throw Error("잘못된 장식이에요.");
+  return sampleTree(config, samples);
+}
 
 // Development-only anonymous simulator. Never used to authorize a shuttle operation.
 type Row = { config: Config; seen: number; partner?: string };
@@ -55,9 +68,11 @@ export async function simulateTree(trip: string, entry: string, config: Config |
     rows.get(a)!.partner = b;
     rows.get(b)!.partner = a;
   }
+  const partner = rows.get(me.partner ?? "")?.config ?? null;
   return {
+    score: partner ? similarity(me.config, partner) : null,
     people: [...rows.values()].map((v) => ({ config: v.config })),
-    partner: rows.get(me.partner ?? "")?.config ?? null,
+    partner,
     config: me.config,
   };
 }

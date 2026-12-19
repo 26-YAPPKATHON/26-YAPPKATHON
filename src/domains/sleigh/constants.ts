@@ -2,9 +2,9 @@ import { asset } from "./assets";
 export type Sticker = { id: string; x: number; y: number };
 export type Config = Sticker[];
 export const samples: Config[] = [
-  ["star", "snow"],
-  ["gift", "ribbon"],
-  ["mug", "bell"],
+  ["gold-ball", "pinecone"],
+  ["blue-present", "green-bow"],
+  ["gingerbread", "silver-ball"],
 ].map((ids) => ids.map((id, i) => ({ id, x: 155 + 90 * i, y: 150 })));
 export function validConfig(v: unknown): v is Config {
   return (
@@ -14,8 +14,10 @@ export function validConfig(v: unknown): v is Config {
     v.every(
       (s) =>
         s &&
+        !Array.isArray(s) &&
         typeof s === "object" &&
         Object.keys(s).length === 3 &&
+        ["id", "x", "y"].every((key) => Object.hasOwn(s, key)) &&
         typeof s.id === "string" &&
         !!asset(s.id) &&
         Number.isFinite(s.x) &&
@@ -29,7 +31,7 @@ export function validConfig(v: unknown): v is Config {
   );
 }
 export function common(a: Config, b: Config) {
-  const shared = a.filter((s) => b.some((t) => t.id === s.id)).map((s) => asset(s.id).activity);
+  const shared = a.filter((s) => b.some((t) => t.id === s.id)).map((s) => asset(s.id)!.activity);
   return shared.length
     ? `두 분 모두 ‘${shared.join("’, ‘")}’에 관심이 있어요.`
     : "서로 다른 활동을 골랐어요.";

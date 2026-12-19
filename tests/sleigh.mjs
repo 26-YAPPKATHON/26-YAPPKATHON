@@ -78,8 +78,8 @@ try {
   await click(a, "겨울 산책");
   await click(a, "따뜻한 차");
   assert.ok(await button(a, "소품 만들기").isDisabled());
-  await click(a, "머그 삭제");
-  const star = button(a, "별 위치 조정");
+  await click(a, "진저브레드 쿠키 삭제");
+  const star = button(a, "금색 공 위치 조정");
   const r = await star.boundingBox();
   await a.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
   await a.mouse.down();
@@ -111,22 +111,52 @@ try {
     await a.screenshot({ path: `/tmp/noel-solo-artifacts/2d-editor-${width}.png`, fullPage: true });
   }
   await a.setViewportSize({ width: 390, height: 844 });
+  if (!local) {
+    await click(a, "마켓 구경");
+    await a.route(
+      "**/sleigh?*",
+      (route) =>
+        route.request().method() === "POST"
+          ? route.fulfill({ status: 503, body: "Unavailable" })
+          : route.continue(),
+      { times: 1 },
+    );
+    await save(a);
+    await a.getByText(/저장하지 못했어요/).waitFor();
+    assert.equal(await star.getAttribute("transform"), pos);
+    const response = a.waitForResponse(
+      (r) => r.request().method() === "POST" && r.url().includes("/sleigh?"),
+    );
+    await save(a);
+    const r = await response;
+    assert.deepEqual(r.request().postDataJSON(), [["gold-ball", "pinecone", "blue-present"]]);
+    assert.ok((await r.text()).includes('"score":0.6666666666666666'));
+    console.log("POST", new URL(r.url()).pathname, r.request().postData(), r.status(), 2 / 3);
+    await a.getByText(/장식 유사도 67%/).waitFor();
+    await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-67-390.png", fullPage: true });
+    await click(a, "내 썰매 다시 꾸미기");
+    await click(a, "마켓 구경");
+    await click(a, "파란 선물 삭제");
+  }
   await save(a);
   if (!local) {
     await matched(a);
+    await a.getByText(/장식 유사도 100%/).waitFor();
+    await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-result-390.png", fullPage: true });
     await a.getByText("가상 상대의 썰매").waitFor();
-    await a.getByRole("img", { name: "별, 눈꽃 장식 썰매" }).nth(1).waitFor();
+    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).nth(1).waitFor();
     await click(a, "내 썰매 다시 꾸미기");
     assert.equal(await star.getAttribute("transform"), pos);
     await star.click();
-    await click(a, "별 삭제");
-    await click(a, "눈꽃 위치 조정");
-    await click(a, "눈꽃 삭제");
+    await click(a, "금색 공 삭제");
+    await click(a, "솔방울 위치 조정");
+    await click(a, "솔방울 삭제");
     await click(a, "마켓 구경");
     await save(a);
-    await a.getByRole("img", { name: "선물, 리본 장식 썰매" }).first().waitFor();
+    await a.getByRole("img", { name: "파란 선물, 초록 리본 장식 썰매" }).first().waitFor();
     await a.reload();
     await matched(a);
+    await a.getByText(/장식 유사도 50%/).waitFor();
     await a.getByText(/두 분 모두 ‘마켓 구경’/).waitFor();
     await blocked(await open());
   } else {
@@ -137,9 +167,9 @@ try {
     await save(d);
     await matched(a);
     await matched(d);
-    await a.getByRole("img", { name: "별, 눈꽃 장식 썰매" }).nth(1).waitFor();
+    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).nth(1).waitFor();
     await a.screenshot({ path: "/tmp/noel-solo-artifacts/2d-result-390.png", fullPage: true });
-    await d.getByRole("img", { name: "별, 눈꽃 장식 썰매" }).first().waitFor();
+    await d.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
     const other = await open(430);
     await apply(other, "대관령눈꽃축제");
     await click(other, "캐럴 공연");
@@ -153,7 +183,7 @@ try {
     await a.reload();
     await matched(a);
     await click(odd, "내 썰매 다시 꾸미기");
-    await button(odd, "리본 위치 조정").waitFor();
+    await button(odd, "초록 리본 위치 조정").waitFor();
   }
   await blocked(a, "snow");
   const cancel = await a.context().newPage();

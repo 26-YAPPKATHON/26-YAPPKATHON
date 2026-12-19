@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { assets, asset } from "../assets";
 import { validConfig, type Config, type Sticker } from "../constants";
-import Scene from "./scene";
+import Scene, { Artwork } from "./scene";
 export default function Studio({
   local,
   initialConfig = [],
@@ -42,7 +42,7 @@ export default function Studio({
     );
   }
   return (
-    <section>
+    <section inert={disabled}>
       <h1 className="px-section text-xl font-bold">내 썰매 꾸미기</h1>
       <p className="mb-4 px-section pt-1 text-sm text-content-subtle">
         함께 하고 싶은 활동을 1~3개 골라 주세요.
@@ -58,7 +58,7 @@ export default function Studio({
               setSelected("");
             }}
           >
-            {asset(selected).name} 삭제
+            {asset(selected)!.name} 삭제
           </button>
         )}
       </div>
@@ -74,7 +74,7 @@ export default function Studio({
               className="flex min-h-22 flex-col items-center justify-center gap-1 rounded-xl border border-stroke-subtle bg-surface py-2 text-sm font-medium disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-secondary aria-pressed:text-primary"
             >
               <svg aria-hidden="true" className="size-11" viewBox="0 0 64 64">
-                <image href={a.src} width="64" height="64" />
+                <Artwork item={a} width={64} height={64} />
               </svg>
               {a.activity}
             </button>

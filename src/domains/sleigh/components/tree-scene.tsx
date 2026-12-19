@@ -24,7 +24,7 @@ export default function Tree({ people }: { people: { config: Config }[] }) {
         {people.map((p, i) => (
           <div key={i} className="flex flex-col items-center">
             <div className="h-6 w-0.5 bg-background" />
-            <div className="w-full overflow-hidden rounded-full border-2 border-background shadow-md">
+            <div className="w-full overflow-hidden rounded-xl border-2 border-background bg-surface shadow-md">
               <Scene config={p.config} />
             </div>
           </div>

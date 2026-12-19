@@ -63,3 +63,36 @@ test("저장한 선택에 따라 상대가 달라지고 홀수 한 명은 대기
   assert.ok(!validConfig([{ ...samples[0][0], x: -1 }]));
   assert.ok(!validConfig({ ...samples[0], color: ["mint"] }));
 });
+
+test("서버 체험은 등록된 장식의 교집합과 합집합만 비교한다", async () => {
+  const { previewTree } = await import("../src/domains/sleigh/actions");
+  const a = samples[0],
+    b = [...a, samples[1][0]];
+  assert.equal(similarity(a, b), 2 / 3);
+  assert.equal(similarity(b, a), 2 / 3);
+  assert.equal((await previewTree(b.map((s) => s.id))).score, 2 / 3);
+  for (const ids of [
+    ["gold-ball", "gold-ball"],
+    ["star"],
+    ["red-sleigh"],
+    ["/fake.png"],
+    [],
+    { score: 1 },
+  ])
+    await assert.rejects(previewTree(ids));
+  for (const invalid of [
+    [...a, a[0]],
+    ...[
+      { id: "star" },
+      { id: "red-sleigh" },
+      { id: "unknown" },
+      { src: "/fake.png" },
+      { score: 1 },
+      { age: 25 },
+      { gender: "male" },
+    ].map((extra) => [{ ...a[0], ...extra }]),
+  ]) {
+    await assert.rejects(previewTree(invalid));
+    assert.throws(() => similarity(invalid, a));
+  }
+});

@@ -2,6 +2,32 @@
 import { useRef, type PointerEvent } from "react";
 import { asset, base } from "../assets";
 import type { Config, Sticker } from "../constants";
+export function Artwork({
+  item,
+  x = 0,
+  y = 0,
+  width,
+  height,
+}: {
+  item: typeof base;
+  x?: number;
+  y?: number;
+  width: number;
+  height: number;
+}) {
+  return (
+    <svg
+      x={x}
+      y={y}
+      width={width}
+      height={height}
+      viewBox={item.viewBox}
+      className="pointer-events-none"
+    >
+      <image href={item.src} width={item.width} height={item.height} />
+    </svg>
+  );
+}
 export default function Scene({
   config,
   selected,
@@ -26,9 +52,9 @@ export default function Scene({
       viewBox="0 0 400 270"
       className="block w-full select-none"
       role={onMove ? "group" : "img"}
-      aria-label={config.map((s) => asset(s.id).name).join(", ") + " 장식 썰매"}
+      aria-label={config.map((s) => asset(s.id)!.name).join(", ") + " 장식 썰매"}
     >
-      <image href={base} width="400" height="270" />
+      <Artwork item={base} width={400} height={270} />
       {config.map((s) => (
         <g
           key={s.id}
@@ -40,7 +66,7 @@ export default function Scene({
           }
           role={onMove ? "button" : undefined}
           tabIndex={onMove ? 0 : undefined}
-          aria-label={onMove ? asset(s.id).name + " 위치 조정" : undefined}
+          aria-label={onMove ? asset(s.id)!.name + " 위치 조정" : undefined}
           onFocus={() => onSelect?.(s.id)}
           onKeyDown={(e) => {
             if (!onMove) return;
@@ -83,7 +109,8 @@ export default function Scene({
               fill="none"
             />
           )}
-          <image href={asset(s.id).src} x="-27" y="-27" width="54" height="54" />
+          <rect x="-30" y="-30" width="60" height="60" fill="transparent" />
+          <Artwork item={asset(s.id)!} x={-28} y={-28} width={56} height={56} />
         </g>
       ))}
     </svg>
