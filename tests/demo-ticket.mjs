@@ -75,6 +75,14 @@ try {
         .getByText("내 자리")
         .waitFor();
       assert.equal(await p.locator("[data-seat].bg-muted").count(), 9);
+      await p.reload();
+      await p
+        .locator('[data-seat="' + seat + '"]')
+        .getByText("내 자리")
+        .waitFor();
+      await p.goBack();
+      await p.getByRole("dialog").waitFor({ state: "hidden" });
+      await p.getByText(seat, { exact: true }).waitFor();
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       console.log(origin, gender, seat, "PASS");
     } catch (e) {

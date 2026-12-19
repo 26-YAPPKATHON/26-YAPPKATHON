@@ -218,6 +218,8 @@ function PersonalTicket({
   container,
   pairs,
   occupied,
+  seatVisible,
+  onSeatChange,
 }: {
   trip: Trip;
   seat: string;
@@ -226,8 +228,12 @@ function PersonalTicket({
   container: HTMLElement | null;
   pairs: [string, string][];
   occupied: string[];
+  seatVisible?: boolean;
+  onSeatChange?: (open: boolean) => void;
 }) {
-  const [seatOpen, setSeatOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const seatOpen = seatVisible ?? localOpen;
+  const setSeatOpen = onSeatChange ?? setLocalOpen;
   return (
     <article className="overflow-hidden rounded-3xl bg-secondary">
       <div className="relative px-5 pt-5 pb-24">
@@ -357,6 +363,37 @@ function DomainGuide({
     </MobileBottomSheet>
   );
 }
+function nextStep(trip: Trip, entry: PackageView["entries"][number], submitted: boolean) {
+  if (entry.seat) return "탑승권이 발급됐어요. 출발 시각과 내 좌석을 확인하세요.";
+  if (entry.balance === "PAID") return "좌석 배정을 기다리고 있어요.";
+  if (!submitted)
+    return "본인 썰매를 제출해 주세요. 제출한 장식은 비공개이며 한 번만 제출할 수 있어요.";
+  if (trip.status === "OPEN") return "썰매를 제출했어요. 모집이 끝나면 배차를 기다려 주세요.";
+  if (trip.status === "DISPATCH_PENDING") return "모집이 완료됐어요. 배차 후 잔금을 낼 수 있어요.";
+  return "잔금을 납부하면 좌석 배정이 진행돼요.";
+}
+
+type Screen = {
+  tab: string;
+  selected: string | null;
+  stage: string;
+  stop: string;
+  landing: boolean;
+  account: boolean;
+  seatTrip: string;
+  query: string;
+  onlyOpen: boolean;
+};
+
+const screenKey = "noel-current-screen";
+function readScreen(): Partial<Screen> {
+  try {
+    return history.state?.noel ?? JSON.parse(sessionStorage.getItem(screenKey) || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
 export default function PackagePrototype() {
   const [data, setData] = useState<PackageView | null>(null),
     [busy, setBusy] = useState(false),
@@ -382,6 +419,10 @@ export default function PackagePrototype() {
     [detail, setDetail] = useState<ApiFestival | null>(null),
     [liveEntries, setLiveEntries] = useState<ApiApplication[]>([]),
     [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null);
+  const [failedDeposit, setFailedDeposit] = useState(false);
+  const [seatTrip, setSeatTrip] = useState("");
+  const [ready, setReady] = useState(false);
+  const restoring = useRef(true);
   const paymentKey = useRef("");
   const stageTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -454,22 +495,94 @@ export default function PackagePrototype() {
         }
 
         setOperator(LOCAL_UI && new URLSearchParams(location.search).get("panel") === "operator");
-        const saved = sessionStorage.getItem("noel-current-screen");
-        if (saved) {
-          try {
-            const v = JSON.parse(saved);
-            setSelected(v.selected || null);
-            setTab(v.tab || "explore");
-          } catch {
-            /* preserve unrelated saved data */
-          }
+        if (modes) {
+          const screen = readScreen();
+          setSelected(screen.selected || null);
+          setTab(screen.tab || "explore");
+        } else {
+          restore(r.view);
+          setReady(true);
         }
       }
     });
+    function restore(view: PackageView | null) {
+      const screen = readScreen();
+      const trip = view?.trips.find((t) => t.id === screen.selected);
+      const stop = trip?.stops.find((point) => point === screen.stop) ?? trip?.stops[0] ?? "";
+      const eligible = trip?.status === "OPEN" && !view?.entries.some((e) => e.trip === trip.id);
+      restoring.current = true;
+      setSelected(trip?.id ?? null);
+      setTab(
+        trip
+          ? "explore"
+          : screen.tab === "journey" || screen.tab === "tickets"
+            ? screen.tab
+            : "explore",
+      );
+      setLanding(!trip && screen.landing === true);
+      setAccount(!trip && screen.account === true && !view?.loggedIn);
+      setSeatTrip(view?.entries.find((e) => e.trip === screen.seatTrip && e.seat)?.trip ?? "");
+      setQuery(typeof screen.query === "string" ? screen.query : "");
+      setOnlyOpen(screen.onlyOpen === true);
+      setStop(stop);
+      paymentKey.current = crypto.randomUUID();
+      setStage(
+        eligible && screen.stage
+          ? !view?.guest
+            ? "guest"
+            : screen.stage === "payment" && stop === screen.stop
+              ? "payment"
+              : "stop"
+          : "",
+      );
+      scroll.current?.scrollTo({ top: 0 });
+    }
+    function back() {
+      if (!history.state?.noel) return;
+      void packageAction({ kind: "refresh", readOnly: true }).then((r) => {
+        if (!alive) return;
+        setData(r.view);
+        setMessage(r.message);
+        restore(r.view);
+      });
+    }
+    window.addEventListener("popstate", back);
     return () => {
       alive = false;
+      window.removeEventListener("popstate", back);
     };
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const screen: Screen = {
+      tab,
+      selected,
+      stage,
+      stop,
+      landing,
+      account,
+      seatTrip,
+      query,
+      onlyOpen,
+    };
+    const previous: Screen | undefined = history.state?.noel;
+    const push =
+      previous &&
+      !restoring.current &&
+      ((selected && previous.selected !== selected) ||
+        (landing && !previous.landing) ||
+        (account && !previous.account) ||
+        (seatTrip && !previous.seatTrip) ||
+        (stage && !previous.stage) ||
+        (stage === "payment" && previous.stage === "stop") ||
+        (tab !== previous.tab && !previous.stage));
+    restoring.current = false;
+    if (push) history.pushState({ noel: screen }, "");
+    else history.replaceState({ noel: screen }, "");
+    sessionStorage.setItem(screenKey, JSON.stringify(screen));
+  }, [ready, tab, selected, stage, stop, landing, account, seatTrip, query, onlyOpen]);
+
   const error = (e: unknown) => {
     if (e instanceof PackageApiError) {
       setMessage(e.message);
@@ -530,11 +643,14 @@ export default function PackagePrototype() {
     }
   };
   const nav = (value: string) => {
+    setLanding(false);
+    setStage("");
+    setSeatTrip("");
     setTab(value);
     setSelected(null);
     setMessage("");
     setLiveTicket(null);
-    sessionStorage.setItem("noel-current-screen", JSON.stringify({ tab: value }));
+    if (showModes) sessionStorage.setItem(screenKey, JSON.stringify({ tab: value }));
     scroll.current?.scrollTo({ top: 0 });
     if (transport === "api") void loadLive();
   };
@@ -547,13 +663,14 @@ export default function PackagePrototype() {
         : undefined;
   const mine =
     transport === "fixture"
-      ? data?.entries.find((e) => e.trip === selected && e.state === "ACTIVE")
+      ? data?.entries.find((e) => e.trip === selected)
       : liveEntries.find((e) => e.festival.id === selected && e.status !== "cancelled");
   const open = async (id: string) => {
     setSelected(id);
     setMessage("");
     setPreview(null);
-    sessionStorage.setItem("noel-current-screen", JSON.stringify({ tab: "explore", selected: id }));
+    if (showModes)
+      sessionStorage.setItem(screenKey, JSON.stringify({ tab: "explore", selected: id }));
     scroll.current?.scrollTo({ top: 0 });
     if (transport === "api") {
       setBusy(true);
@@ -597,6 +714,7 @@ export default function PackagePrototype() {
     />
   );
   const start = async () => {
+    setFailedDeposit(false);
     if (mine) {
       nav("journey");
       return;
@@ -648,6 +766,7 @@ export default function PackagePrototype() {
         key: paymentKey.current,
         success,
       });
+      setFailedDeposit(r.ok && !success);
       if (r.ok && success) {
         setStage("");
         nav("journey");
@@ -656,7 +775,9 @@ export default function PackagePrototype() {
   };
   const visible = trips.filter(
     (t) =>
-      (!query || t.title.includes(query)) && (!onlyOpen || (t.status === "OPEN" && !!t.counts)),
+      (!query.trim() ||
+        [t.title, t.location, ...t.stops].some((text) => text.includes(query.trim()))) &&
+      (!onlyOpen || (t.status === "OPEN" && !!t.counts && t.count < t.target)),
   );
   const canJoin =
     t &&
@@ -665,6 +786,7 @@ export default function PackagePrototype() {
     (transport === "api"
       ? LOCAL_UI && !!detail && canApplyLive(detail)
       : scheduleValid(t) && t.status === "OPEN" && t.count < t.target);
+  const unavailable = !mine && (!canJoin || (transport === "fixture" && data?.guest && !!blocked));
   const footer = (
     <footer className="mt-10 border-t px-section pt-7 pb-8">
       <p className="flex items-center gap-2 font-semibold text-content-subtle">
@@ -756,11 +878,21 @@ export default function PackagePrototype() {
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b px-section pt-safe-top">
           <button
-            aria-label={selected ? "여행 목록" : "Noël, Solo 소개"}
-            onClick={() => (selected ? nav("explore") : setLanding(true))}
+            aria-label={selected || landing ? "여행 목록" : "Noël, Solo 소개"}
+            onClick={() => {
+              if (selected || landing) nav("explore");
+              else {
+                setLanding(true);
+                scroll.current?.scrollTo({ top: 0 });
+              }
+            }}
             className="flex size-11 items-center justify-center"
           >
-            {selected ? <ArrowLeft className="size-5" /> : <BusFront className="size-6" />}
+            {selected || landing ? (
+              <ArrowLeft className="size-5" />
+            ) : (
+              <BusFront className="size-6" />
+            )}
           </button>
           <span className="text-xs text-content-subtle">
             {operator ? "운영 시연" : "Noël, Solo"}
@@ -850,7 +982,7 @@ export default function PackagePrototype() {
               </button>
             </div>
           )}
-          {message && (
+          {message && !stage && !account && (
             <p role="status" className="border-b px-section py-3 text-sm text-primary">
               {message}
             </p>
@@ -874,7 +1006,7 @@ export default function PackagePrototype() {
                 운영팀이 준비한 서울 출발 왕복 셔틀에 본인 한 자리만 신청해요. 축제를 함께
                 둘러보거나 각자 시간을 보내도 좋아요.
               </p>
-              <Button className="mt-6 w-full" onClick={() => setLanding(false)}>
+              <Button className="mt-6 w-full" onClick={() => nav("explore")}>
                 겨울 여행 찾기
               </Button>
               <DomainGuide
@@ -1018,7 +1150,15 @@ export default function PackagePrototype() {
                   className="mt-5 text-sm underline"
                 />
               </section>
-              {ineligible === t.id && (
+              {unavailable && (
+                <p role="alert" className="px-section text-sm">
+                  {transport === "fixture" && data?.guest && blocked
+                    ? blocked
+                    : t.reason || "현재 신청할 수 없는 일정이에요."}{" "}
+                  다른 일정을 선택해 주세요.
+                </p>
+              )}
+              {unavailable && (
                 <button
                   className="mx-section mb-4 text-sm underline"
                   onClick={() => nav("explore")}
@@ -1087,7 +1227,7 @@ export default function PackagePrototype() {
                       type="search"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="가고 싶은 축제를 찾아보세요"
+                      placeholder="축제 이름이나 지역, 탑승지로 검색"
                       className="h-control-medium w-full rounded-lg border border-stroke-subtle bg-surface px-3 text-label"
                     />
                   </label>
@@ -1157,7 +1297,7 @@ export default function PackagePrototype() {
             <section className="p-section">
               <div className="my-6 flex items-center justify-between">
                 <h1 className="text-xl font-bold">{tab === "tickets" ? "내 탑승권" : "내 여정"}</h1>
-                {tab === "tickets" && (
+                {showModes && tab === "tickets" && (
                   <div className="flex rounded-lg bg-muted p-1">
                     {[false, true].map((value) => (
                       <button
@@ -1219,6 +1359,15 @@ export default function PackagePrototype() {
                     busy={busy}
                   />
                 </>
+              ) : tab === "tickets" &&
+                data?.entries.length &&
+                !data.entries.some((e) => e.qr && e.seat) ? (
+                <section>
+                  <h2>아직 발급된 탑승권이 없어요</h2>
+                  <Button className="mt-5" onClick={() => nav("journey")}>
+                    내 여정에서 신청 상태 확인
+                  </Button>
+                </section>
               ) : !data?.entries.length ? (
                 <div className="py-8">
                   <p className="font-semibold">아직 신청한 여행이 없어요</p>
@@ -1233,6 +1382,7 @@ export default function PackagePrototype() {
                 <div className="divide-y">
                   {data.entries.map((e) => {
                     const trip = data.trips.find((t) => t.id === e.trip)!;
+                    if (tab === "tickets" && (!e.qr || !e.seat)) return null;
                     if (tab === "tickets" && e.qr && e.seat)
                       return (
                         <PersonalTicket
@@ -1244,11 +1394,18 @@ export default function PackagePrototype() {
                           container={frame}
                           pairs={trip.pairs}
                           occupied={trip.occupied}
+                          seatVisible={seatTrip === trip.id}
+                          onSeatChange={(open) => setSeatTrip(open ? trip.id : "")}
                         />
                       );
                     return (
                       <article key={e.id} className="py-5">
                         <h2 className="text-lg font-bold">{trip.title}</h2>
+                        {e.state === "ACTIVE" && (
+                          <p className="mt-3 text-sm" role="status">
+                            {nextStep(trip, e, submitted.includes(e.id))}
+                          </p>
+                        )}
                         <div className="mt-4">
                           <JourneySchedule trip={trip} stop={e.stop} />
                           {sleighEntry(data, trip.id)?.id === e.id && (
@@ -1432,19 +1589,19 @@ export default function PackagePrototype() {
               trigger={
                 <Button
                   className="h-12 w-full text-base font-semibold"
-                  disabled={busy || (!mine && !canJoin)}
+                  disabled={busy || unavailable}
                   onClick={(e) => {
                     e.preventDefault();
                     void start();
                   }}
                 >
-                  {mine ? "내 신청 보기" : canJoin ? "참여하기" : "현재 신청할 수 없어요"}
+                  {mine ? "내 신청 보기" : !unavailable ? "참여하기" : "현재 신청할 수 없어요"}
                 </Button>
               }
               footer={
                 stage !== "guest" && (
                   <Button
-                    disabled={busy || !!blocked}
+                    disabled={busy || !!blocked || (stage === "payment" && !stop)}
                     className="h-12 w-full text-base font-semibold"
                     onClick={() => {
                       if (stage === "stop") {
@@ -1456,7 +1613,11 @@ export default function PackagePrototype() {
                       } else void pay(true);
                     }}
                   >
-                    {stage === "payment" ? "보증금 10,000원 결제 체험" : "다음"}
+                    {stage === "payment"
+                      ? failedDeposit
+                        ? "보증금 결제 다시 시도"
+                        : "보증금 10,000원 결제 체험"
+                      : "다음"}
                   </Button>
                 )
               }
@@ -1472,6 +1633,9 @@ export default function PackagePrototype() {
                   {blocked && (
                     <p role="alert" className="mt-4 text-sm text-destructive">
                       {blocked}
+                      <Button variant="outline" onClick={() => nav("explore")}>
+                        다른 여행 보기
+                      </Button>
                     </p>
                   )}
                   <button className="mt-3 min-h-11 text-sm underline" onClick={() => setStage("")}>
@@ -1523,7 +1687,11 @@ export default function PackagePrototype() {
                     보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>
                   {transport === "fixture" && (
-                    <button className="mt-4 text-sm underline" onClick={() => void pay(false)}>
+                    <button
+                      disabled={busy}
+                      className="mt-4 text-sm underline"
+                      onClick={() => void pay(false)}
+                    >
                       결제 실패 체험
                     </button>
                   )}
