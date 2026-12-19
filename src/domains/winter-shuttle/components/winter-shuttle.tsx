@@ -13,9 +13,9 @@ import {
   RotateCcw,
   Snowflake,
   Ticket,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BoardingPass, WinterArtwork, StatusBadge } from "./winter-ui";
 import { DEMO, FESTIVALS, PHASES, STOPS } from "../constants";
 
 type Booking = { festival: string; stop: string; phase: number; created: boolean };
@@ -100,11 +100,11 @@ export default function WinterShuttle() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 md:px-10">
         <button
           onClick={() => navigate("explore")}
-          className="flex items-center gap-2 text-xl font-extrabold tracking-tight"
+          className="flex items-center gap-2 text-3xl font-extrabold tracking-tight"
           aria-label="눈길 홈"
         >
           <Snowflake className="size-7 text-primary" />
-          눈길<span className="ml-1 text-xs font-medium text-muted-foreground">snowbound</span>
+          눈길
         </button>
         <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
           LOCAL DEMO
@@ -112,8 +112,7 @@ export default function WinterShuttle() {
       </header>
       <main className="mx-auto max-w-6xl px-6 md:px-10">
         <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
-          가상의 축제와 셔틀로 체험하는 프론트 시연입니다. 실제 예약, 결제와 배차는 이루어지지
-          않습니다.
+          로컬 데모 / 실제 예약, 결제와 배차는 이루어지지 않습니다.
         </p>
         {notice && (
           <p role="status" className="mb-4 rounded-xl bg-secondary p-4 text-sm">
@@ -129,11 +128,15 @@ export default function WinterShuttle() {
             <div className="grid gap-8 md:grid-cols-2">
               <div className="overflow-hidden rounded-3xl">
                 <Image
-                  src="/illustrations/winter.svg"
+                  src={
+                    festival.id === "snow"
+                      ? "/illustrations/winter-road.webp"
+                      : "/illustrations/winter-village.webp"
+                  }
                   alt="눈 내리는 숲과 크리스마스 트리를 지나는 노란 셔틀 일러스트"
                   width={1000}
                   height={600}
-                  className="h-full w-full object-cover"
+                  className="h-64 w-full object-cover md:h-full"
                 />
               </div>
               <section>
@@ -175,7 +178,7 @@ export default function WinterShuttle() {
                     <option key={s}>{s}</option>
                   ))}
                 </select>
-                <div className="mb-5 rounded-xl border p-4">
+                <div className="mb-5 rounded-2xl bg-secondary p-5 text-primary">
                   <p className="font-semibold">
                     {stop === STOPS[0]
                       ? `딱 한 명이면 출발에 가까워져요!`
@@ -188,7 +191,7 @@ export default function WinterShuttle() {
                   </p>
                 </div>
                 <Button
-                  className="h-14 w-full rounded-xl text-base"
+                  className="sticky bottom-24 z-10 h-14 w-full rounded-2xl text-base font-bold shadow-lg"
                   disabled={bookings.some((b) => b.festival === festival.id)}
                   onClick={join}
                 >
@@ -207,62 +210,11 @@ export default function WinterShuttle() {
           </>
         ) : tab === "explore" ? (
           <>
-            <section className="relative overflow-hidden rounded-3xl bg-primary text-primary-foreground">
-              <Image
-                src="/illustrations/winter.svg"
-                width={1000}
-                height={600}
-                priority
-                alt="별빛과 눈 덮인 전나무 사이를 달리는 겨울 셔틀"
-                className="h-72 w-full object-cover md:h-96"
-              />
-              <div className="px-7 pt-7 pb-8 md:absolute md:top-0 md:left-0 md:max-w-sm md:p-10">
-                <p className="mb-3 text-xs tracking-widest text-secondary">
-                  A LITTLE WINTER GETAWAY
-                </p>
-                <h1 className="text-4xl leading-tight font-bold tracking-tight md:text-5xl">
-                  겨울의 설렘까지,
-                  <br />
-                  같이 가는 눈길.
-                </h1>
-                <p className="mt-4 text-sm leading-relaxed text-secondary">
-                  운전 걱정은 내려두고
-                  <br />
-                  반짝이는 겨울에 올라타세요.
-                </p>
-                <Button
-                  variant="secondary"
-                  className="mt-6 rounded-full"
-                  onClick={() => {
-                    setSelected("lights");
-                    setStop(STOPS[0]);
-                  }}
-                >
-                  크리스마스 셔틀 보기
-                  <ArrowUpRight />
-                </Button>
-              </div>
-            </section>
-            <section className="my-8 flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4">
-              <div className="rounded-full bg-secondary p-3 text-primary">
-                <Users />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-bold">함께 모이면, 여행이 시작돼요</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {DEMO.threshold}명 모집 → 기사 연결 → 탑승 확정
-                </p>
-              </div>
-              <span className="text-xs font-semibold text-primary">시연 기준</span>
-            </section>
-            <div className="mt-10 mb-5 flex items-end justify-between">
-              <div>
-                <p className="mb-2 text-xs font-semibold tracking-widest text-primary">
-                  CURATED WINTER
-                </p>
-                <h2 className="text-2xl font-bold tracking-tight">이번 겨울, 어디로 갈까요?</h2>
-              </div>
-              <span className="hidden text-sm text-muted-foreground sm:block">겨울의 장면 03</span>
+            <div className="mt-3 mb-6">
+              <p className="mb-2 text-sm font-medium text-primary">겨울의 설렘, 함께 가는 눈길</p>
+              <h1 className="text-4xl font-extrabold tracking-tight md:text-5xl">
+                어디로 떠날까요?
+              </h1>
             </div>
             <div className="mb-6 flex flex-wrap gap-2">
               {["전체", "크리스마스", "눈꽃 여행", "겨울 마켓"].map((f) => (
@@ -277,7 +229,7 @@ export default function WinterShuttle() {
               ))}
             </div>
             <div className="grid gap-6 md:grid-cols-3">
-              {FESTIVALS.filter((f) => filter === "전체" || f.tag === filter).map((f, i) => (
+              {FESTIVALS.filter((f) => filter === "전체" || f.tag === filter).map((f) => (
                 <button
                   key={f.id}
                   onClick={() => {
@@ -285,25 +237,20 @@ export default function WinterShuttle() {
                     setStop(STOPS[0]);
                     window.scrollTo(0, 0);
                   }}
-                  className="overflow-hidden rounded-2xl border bg-card text-left transition-transform hover:-translate-y-1"
+                  className="overflow-hidden rounded-2xl bg-card text-left transition-transform hover:-translate-y-1"
                 >
                   <div className="relative">
-                    <Image
-                      src="/illustrations/winter.svg"
-                      alt={`${f.tag} 겨울 셔틀 일러스트`}
-                      width={1000}
-                      height={600}
-                      className={`h-52 w-full object-cover ${i === 1 ? "grayscale" : ""}`}
+                    <WinterArtwork
+                      mountain={f.id === "snow"}
+                      className="h-60 w-full object-cover md:h-72"
                     />
-                    <span className="absolute top-4 left-4 rounded-full bg-background px-3 py-1 text-xs font-bold text-primary">
-                      {PHASES[bookings.find((b) => b.festival === f.id)?.phase ?? 0]}
-                    </span>
                   </div>
-                  <div className="p-5">
+                  <div className="px-1 py-5">
                     <p className="mb-2 text-xs text-muted-foreground">
                       {f.date} / {f.location}
                     </p>
-                    <h3 className="text-xl font-bold">{f.title}</h3>
+                    <StatusBadge phase={bookings.find((b) => b.festival === f.id)?.phase ?? 0} />
+                    <h3 className="mt-2 text-2xl font-extrabold">{f.title}</h3>
                     <div className="mt-5 flex items-center justify-between">
                       <p>
                         <strong>{f.fare.toLocaleString()}원</strong>
@@ -327,7 +274,7 @@ export default function WinterShuttle() {
               MY WINTER JOURNEY
             </p>
             <h1 className="mb-3 text-3xl font-bold">
-              {tab === "tickets" ? "내 탑승권" : "함께 만드는 여정"}
+              {tab === "tickets" ? "내 탑승권" : "웨이팅 카드"}
             </h1>
             <p className="mb-7 text-sm text-muted-foreground">
               {tab === "tickets"
@@ -356,12 +303,25 @@ export default function WinterShuttle() {
                 .filter((b) => tab !== "tickets" || b.phase === 3)
                 .map((b) => {
                   const f = FESTIVALS.find((f) => f.id === b.festival)!;
+                  if (b.phase === 3)
+                    return (
+                      <BoardingPass
+                        key={b.festival}
+                        festival={f}
+                        stop={b.stop}
+                        onView={tab === "tickets" ? undefined : () => navigate("tickets")}
+                      />
+                    );
                   return (
                     <article
                       key={b.festival}
                       className="overflow-hidden rounded-3xl border bg-card"
                     >
-                      <div className="bg-primary p-6 text-primary-foreground">
+                      <WinterArtwork
+                        mountain={f.id === "snow"}
+                        className="h-52 w-full object-cover"
+                      />
+                      <div className="p-6 text-foreground">
                         <div className="mb-5 flex justify-between text-xs tracking-widest">
                           <span>
                             SNOWBOUND / {b.phase === 3 ? "BOARDING PASS" : "WAITING CARD"}
@@ -369,15 +329,13 @@ export default function WinterShuttle() {
                           <Snowflake className="size-5" />
                         </div>
                         <h2 className="text-2xl font-bold">{f.title}</h2>
-                        <p className="mt-2 text-sm text-secondary">
+                        <p className="mt-2 text-sm text-muted-foreground">
                           {f.date} / {f.location}
                         </p>
                       </div>
                       <div className="p-6">
                         <div className="flex items-center justify-between">
-                          <span className="rounded-full bg-secondary px-3 py-1 text-sm font-bold text-primary">
-                            {PHASES[b.phase]}
-                          </span>
+                          <StatusBadge phase={b.phase} />
                           <span className="text-sm font-bold">
                             {b.phase === 0 ? 1 : DEMO.threshold}/{DEMO.threshold}명 참여
                           </span>
