@@ -1,9 +1,33 @@
 "use client";
 
 // 현재 사용하는 기본 API만 선언한다. API를 추가할 때 공식 문서와 함께 확장한다.
+// https://navermaps.github.io/maps.js.ncp/docs/
+export type NaverMap = {
+  /** 좌표가 모두 보이게 맞춘다. 여백은 픽셀 단위다. */
+  fitBounds(
+    coords: object[],
+    options?: { top?: number; right?: number; bottom?: number; left?: number; maxZoom?: number },
+  ): void;
+  destroy(): void;
+};
+export type NaverMarkerIcon = { content: string | HTMLElement; anchor?: object };
+export type NaverMarker = {
+  setIcon(icon: NaverMarkerIcon): void;
+  setZIndex(zIndex: number): void;
+};
 export type NaverMaps = {
   LatLng: new (latitude: number, longitude: number) => object;
-  Map: new (element: HTMLElement, options: { center: object; zoom: number }) => { destroy(): void };
+  Point: new (x: number, y: number) => object;
+  Map: new (
+    element: HTMLElement,
+    options: { center: object; zoom: number; scrollWheel?: boolean },
+  ) => NaverMap;
+  Marker: new (options: {
+    map: NaverMap;
+    position: object;
+    icon?: NaverMarkerIcon;
+    clickable?: boolean;
+  }) => NaverMarker;
 };
 
 declare global {

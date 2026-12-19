@@ -29,8 +29,9 @@ Next.js 풀스택 + Prisma + Supabase(Postgres)로 만드는 해커톤 프로젝
 
 ## 네이버 지도 SDK 초기 설정
 
-Maps JavaScript v3를 필요한 클라이언트 화면에서만 불러온다. 현재 홈과 메모 화면에는
-연결하지 않아 키 없이도 기존 화면과 빌드가 동작하며, SDK 요청도 발생하지 않는다.
+Maps JavaScript v3를 필요한 클라이언트 화면에서만 불러온다. 탑승 거점 지도는 공용
+컴포넌트 `BoardingMap`(`src/components/noel/boarding-map.tsx`)으로 그린다. 키가 없으면
+SDK를 요청하지 않고 거점 목록과 네이버 지도 링크를 대신 보여 준다.
 
 1. 이 프로젝트용 네이버 클라우드 Maps Application을 생성하고 Dynamic Map을 활성화한다.
 2. Web 서비스 URL에 `http://localhost:3000`과 실제 배포 주소를 등록한다.
@@ -40,7 +41,7 @@ Maps JavaScript v3를 필요한 클라이언트 화면에서만 불러온다. �
 4. `"use client"` 컴포넌트의 effect 또는 이벤트에서 아래처럼 사용한다.
 
 ```tsx
-import { loadNaverMaps } from "@/domains/maps/sdk";
+import { loadNaverMaps } from "@/lib/naver-maps";
 
 const maps = await loadNaverMaps();
 const map = new maps.Map(container, {

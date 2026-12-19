@@ -1,4 +1,5 @@
 "use client";
+import { Intro } from "./intro";
 import Scene from "@/components/sleigh/scene";
 import type { Config } from "@/lib/sleigh-config";
 import Studio from "@/components/sleigh/sleigh-app";
@@ -421,7 +422,8 @@ export default function PackagePrototype({
   const [preview, setPreview] = useState<boolean | null>(null),
     [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
-    [landingChoice, setLanding] = useState<boolean | null>(null);
+    [landing, setLanding] = useState(false),
+    [welcomeChoice, setWelcome] = useState<boolean | null>(null);
   const [transport, setTransport] = useState<"fixture" | "api">("fixture"),
     [live, setLive] = useState<ApiFestival[]>([]),
     [liveLoaded, setLiveLoaded] = useState(false),
@@ -439,7 +441,8 @@ export default function PackagePrototype({
   useEffect(() => {
     stageTitle.current?.focus();
   }, [stage]);
-  // 처음 들어온 탭에만 소개 화면을 보여 준다. 보던 화면이 있거나 시연 패널이면 바로 앱으로 간다.
+  // 처음 들어온 탭에만 랜딩(welcome)을 보여 준다. 보던 화면이 있거나 시연 패널이면 바로 앱으로 간다.
+  // 로고로 여는 자세한 소개(Intro)는 landing 상태로 따로 다룬다.
   const returning = useSyncExternalStore(
     noSubscribe,
     () =>
@@ -447,7 +450,7 @@ export default function PackagePrototype({
       new URLSearchParams(location.search).has("panel"),
     () => false,
   );
-  const landing = landingChoice ?? !returning;
+  const welcome = welcomeChoice ?? !returning;
 
   const [submitted, setSubmitted] = useState<Record<string, Config | null>>({});
   useEffect(() => {
@@ -559,8 +562,9 @@ export default function PackagePrototype({
             ? screen.tab
             : "explore",
       );
-      // 저장된 화면이 없는 새 탭은 소개 화면부터 보여 준다.
-      setLanding(!trip && (screen.landing ?? Object.keys(screen).length === 0));
+      setLanding(!trip && screen.landing === true);
+      // 저장된 화면이 없는 새 탭은 랜딩부터 보여 준다.
+      setWelcome(Object.keys(screen).length === 0);
       setAccount(!trip && screen.account === true && !view?.loggedIn);
       setSeatTrip(view?.entries.find((e) => e.trip === screen.seatTrip && e.seat)?.trip ?? "");
       setQuery(typeof screen.query === "string" ? screen.query : "");
@@ -939,12 +943,23 @@ export default function PackagePrototype({
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
-  if (landing)
+  if (welcome)
     return (
       <Landing
         onStart={() => {
-          setLanding(false);
+          setWelcome(false);
           nav("explore");
+        }}
+      />
+    );
+  if (landing)
+    return (
+      <Intro
+        trip={trips.find((t) => t.status === "OPEN" && t.count < t.target && scheduleValid(t))}
+        browse={() => nav("explore")}
+        open={(id) => {
+          setLanding(false);
+          void open(id);
         }}
       />
     );
