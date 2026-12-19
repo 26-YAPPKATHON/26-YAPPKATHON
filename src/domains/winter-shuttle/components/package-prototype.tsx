@@ -308,11 +308,10 @@ const guideContent = {
   "요금과 환불":
     "고정 왕복 요금에 보증금 10,000원이 포함돼요. 배차 확정 후 24시간 안에 요금에서 보증금을 뺀 잔금을 내요. 추가 분담금은 없어요. 모집 마감 전 개인 취소와 목표 미달, 배차 실패, 행사 취소는 전액 환불 요청 대상이에요. 요청과 완료는 따로 표시해요. 마감 후 취소와 미납은 운영 검토가 필요하며 일괄 몰수하지 않아요.",
   "탑승 안내":
-    "목표를 채우면 모집을 즉시 마감하고 배차를 요청해요. 배차, 잔금과 최종 명단, 거점과 시각 및 좌석이 확정된 본인에게만 왕복 탑승권을 제공해요. 결원 보충 후에도 홀수이면 마지막 보증금 결제자는 발권하지 않고 전액 환불을 요청해요. 목표 미만 운행은 고정 가격으로 가능한지 운영 확인이 필요해요.",
+    "목표를 채우면 모집을 즉시 마감하고 배차를 요청해요. 배차, 잔금과 최종 명단, 거점과 시각 및 좌석이 확정된 본인에게만 왕복 탑승권을 제공해요. 결원 보충 후에도 남녀 인원이 맞지 않으면 마지막 보증금 결제자는 발권하지 않고 전액 환불을 요청해요. 목표 미만 운행은 고정 가격으로 가능한지 운영 확인이 필요해요.",
   "옆자리 정하는 법":
-    "최종 납부 명단이 확정되면 나란히 앉을 수 있는 좌석을 배정해요. 개인별 입력 정보와 점수는 공개하지 않아요.",
-  "이용 도움말":
-    "로컬 테스트에서는 실제 인증 발송, 금융 결제와 차량 배차를 하지 않아요. 새 테스트 데이터는 별도 저장키로 관리하며 이전 초안의 신청 내역은 보존해요. 아래 초기화는 현재 테스트 내역만 지우고 이전 저장키는 건드리지 않아요.",
+    "최종 납부 명단이 확정되면 꾸민 썰매와 나이를 보고 나란히 앉을 좌석을 배정해요. 개인별 입력 정보와 점수는 공개하지 않아요.",
+  "이용 도움말": "체험용 서비스라 실제 인증 발송, 금융 결제와 차량 배차를 하지 않아요.",
 };
 function DomainGuide({
   topic,
@@ -1264,7 +1263,7 @@ export default function PackagePrototype() {
                             <span>
                               {e.state !== "ACTIVE"
                                 ? e.state === "EXCLUDED"
-                                  ? "홀수 인원 조정 / 미확정"
+                                  ? "남녀 인원 조정 / 미확정"
                                   : "신청 취소"
                                 : stateLabel[trip.status]}
                             </span>
@@ -1295,7 +1294,7 @@ export default function PackagePrototype() {
                             {e.refund === "REQUESTED"
                               ? "요청"
                               : e.refund === "COMPLETED"
-                                ? "테스트 완료"
+                                ? "체험 완료"
                                 : "운영 검토 중"}
                             {e.refundAmount !== undefined ? ` / ${money(e.refundAmount)}` : ""}
                           </p>
@@ -1495,8 +1494,8 @@ export default function PackagePrototype() {
                     ))}
                   </div>
                   <p className="mt-4 text-caption text-content-subtle">
-                    희망 거점이며 배차 후 확정 위치와 시각을 확인해요. 거점 변경 시 먼저 동의를
-                    구해요.
+                    고른 곳은 희망 거점이에요. 배차 후 확정 위치와 시각을 알려 드려요. 거점 변경 시
+                    먼저 동의를 구해요.
                   </p>
                 </>
               ) : (
@@ -1699,7 +1698,7 @@ function LiveJourneys({
                   not_enough_people: "모집 목표 미달",
                   dispatch_failed: "차량 확보 또는 행사 운영 취소",
                   balance_expired: "잔금 기한 만료",
-                  odd_number: "최종 홀수 인원 조정",
+                  odd_number: "최종 남녀 인원 조정",
                   user_cancelled: "본인 신청 취소",
                 }[e.cancelReason]
               }
@@ -1707,7 +1706,7 @@ function LiveJourneys({
           )}
           {e.refund && (
             <p className="mt-3 text-sm text-primary">
-              환불 {e.refund === "requested" ? "요청" : "테스트 완료"}
+              환불 {e.refund === "requested" ? "요청" : "체험 완료"}
             </p>
           )}
           {e.refundReview && <p className="mt-3 text-sm">환불 운영 검토 중</p>}

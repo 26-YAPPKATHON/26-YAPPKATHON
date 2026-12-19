@@ -43,7 +43,7 @@ try {
       await link("내 썰매 꾸미기");
       await click("은색 공");
       await click("썰매 제출하기");
-      const saved = p.getByRole("heading", { name: "내 썰매를 저장했어요" });
+      const saved = p.getByRole("heading", { name: "내 썰매를 제출했어요" });
       await saved.waitFor();
       await p.reload();
       await saved.waitFor();

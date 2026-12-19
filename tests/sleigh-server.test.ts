@@ -88,9 +88,9 @@ test(
       await page.getByRole("button", { name: "금색 공", exact: true }).click();
       page.on("dialog", (d) => d.accept());
       await page.getByRole("button", { name: "썰매 제출하기" }).click();
-      await page.getByText("내 썰매를 저장했어요").waitFor();
+      await page.getByText("내 썰매를 제출했어요").waitFor();
       await page.reload();
-      await page.getByText("내 썰매를 저장했어요").waitFor();
+      await page.getByText("내 썰매를 제출했어요").waitFor();
       assert.equal(await page.getByRole("img", { name: "금색 공 장식 썰매" }).count(), 1);
       assert.deepEqual((await call(otherTrip + "/sleigh", me.cookie)).data, {
         decorations: [{ id: "gold-ball", x: 200, y: 151 }],
