@@ -8,7 +8,7 @@ import { GuestForm, guestDescription } from "./guest-form";
 import { RudolphRide } from "./rudolph-ride";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
@@ -31,8 +31,10 @@ import {
 } from "../package-api";
 import { festivalMedia } from "../festival-media";
 import { TicketPreview } from "./ticket-preview";
+import { Landing } from "./landing";
 
 const LOCAL_UI = process.env.NODE_ENV !== "production";
+const noSubscribe = () => () => {};
 type DisplayTrip = Trip & {
   availability?: ApiFestival["status"];
   counts?: ApiFestival["counts"];
@@ -425,7 +427,8 @@ export default function PackagePrototype({
   const [preview, setPreview] = useState<boolean | null>(null),
     [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
-    [landing, setLanding] = useState(false);
+    [landing, setLanding] = useState(false),
+    [welcomeChoice, setWelcome] = useState<boolean | null>(null);
   const [transport, setTransport] = useState<"fixture" | "api">("fixture"),
     [live, setLive] = useState<ApiFestival[]>([]),
     [liveLoaded, setLiveLoaded] = useState(false),
@@ -443,6 +446,16 @@ export default function PackagePrototype({
   useEffect(() => {
     stageTitle.current?.focus();
   }, [stage]);
+  // 처음 들어온 탭에만 랜딩(welcome)을 보여 준다. 보던 화면이 있거나 시연 패널이면 바로 앱으로 간다.
+  // 로고로 여는 자세한 소개(Intro)는 landing 상태로 따로 다룬다.
+  const returning = useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !!sessionStorage.getItem("noel-current-screen") ||
+      new URLSearchParams(location.search).has("panel"),
+    () => false,
+  );
+  const welcome = welcomeChoice ?? !returning;
 
   const [submitted, setSubmitted] = useState<Record<string, Config | null>>({});
   useEffect(() => {
@@ -555,6 +568,8 @@ export default function PackagePrototype({
             : "explore",
       );
       setLanding(!trip && screen.landing === true);
+      // 저장된 화면이 없는 새 탭은 랜딩부터 보여 준다.
+      setWelcome(Object.keys(screen).length === 0);
       setAccount(!trip && screen.account === true && !view?.loggedIn);
       setSeatTrip(view?.entries.find((e) => e.trip === screen.seatTrip && e.seat)?.trip ?? "");
       setQuery(typeof screen.query === "string" ? screen.query : "");
@@ -936,6 +951,15 @@ export default function PackagePrototype({
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (welcome)
+    return (
+      <Landing
+        onStart={() => {
+          setWelcome(false);
+          nav("explore");
+        }}
+      />
+    );
   if (landing)
     return (
       <Intro
