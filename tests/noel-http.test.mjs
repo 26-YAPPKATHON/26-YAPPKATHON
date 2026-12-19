@@ -40,7 +40,8 @@ async function user(birthYear = 1998) {
 async function onboard(c) {
   assert.equal((await call("me/profile", "PUT", profile, c)).status, 200);
 }
-const apply = (p, c) => call(`festivals/${p}/applications`, "POST", { stopId: "stop-seoul" }, c);
+const apply = (p, c, gender = "male") =>
+  call(`festivals/${p}/applications`, "POST", { stopId: "stop-seoul", gender }, c);
 test("public browsing, filters, missing, protected profile", async () => {
   assert.equal((await call("festivals")).status, 200);
   assert.equal((await call("festivals?category=bad")).status, 400);
@@ -75,7 +76,14 @@ test("concurrent duplicate deposit, full capacity, auth, ticket and balance repl
   assert.ok(dup.every((r) => r.status === 201));
   assert.equal(new Set(dup.map((r) => r.data.applicationId)).size, 1);
   const id = dup[0].data.applicationId;
-  const next = await Promise.all([apply(small, b), apply(small, c)]);
+  assert.equal((await apply(small, b)).data.error.code, "FESTIVAL_FULL");
+  assert.deepEqual((await call("festivals/" + small)).data.counts, {
+    limit: 1,
+    male: 1,
+    female: 0,
+  });
+  assert.equal((await call("me/profile", "PUT", { ...profile, gender: "female" }, a)).status, 409);
+  const next = await Promise.all([apply(small, b, "female"), apply(small, c, "female")]);
   assert.equal(next.filter((r) => r.status === 201).length, 1);
   assert.equal(next.filter((r) => r.data.error?.code === "FESTIVAL_FULL").length, 1);
   assert.equal((await call(`me/applications/${id}/ticket`, "GET", null, a)).status, 409);
@@ -105,6 +113,7 @@ test("cancel replay, joined decrement and refund pending", async () => {
     const r = await call(`me/applications/${id}`, "DELETE", null, c);
     assert.equal(r.data.refund, "requested");
     assert.equal(r.data.festival.joined, 0);
+    assert.deepEqual(r.data.festival.counts, { limit: 3, male: 0, female: 0 });
   }
   assert.equal((await apply(large, c)).data.error.code, "ALREADY_APPLIED");
 });

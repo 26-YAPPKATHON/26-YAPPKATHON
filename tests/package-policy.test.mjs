@@ -72,7 +72,10 @@ function setup(target = 2) {
   return s;
 }
 function add(s, id, preference = pref()) {
-  s.people.push({ id, preference });
+  s.people.push({
+    id,
+    preference: { gender: s.people.length % 2 ? "female" : "male", ...preference },
+  });
   return id;
 }
 function pay(s, id, key = id + "-deposit") {
@@ -325,4 +328,30 @@ test("unavailable or incomplete live packages never enable payment", () => {
     }),
     false,
   );
+});
+test("independent quotas, missing gender, duplicate and cancellation", async () => {
+  const { tripCounts } = await import("../src/domains/winter-shuttle/package-model.ts");
+  const s = setup();
+  add(s, "first");
+  add(s, "second", { ...pref(), gender: "male" });
+  add(s, "third", { ...pref(), gender: "none" });
+  depositPayment(s, "first", "t", "서울역", "first", true, 1, "female");
+  assert.deepEqual(tripCounts(s, s.trips[0]), { male: 1, female: 0, limit: 1 });
+  assert.throws(() => pay(s, "first"));
+  assert.throws(() => pay(s, "second"));
+  assert.throws(() => pay(s, "third"));
+  refund(s, active(s, "t")[0], "취소", true);
+  pay(s, "second");
+  depositPayment(s, "third", "t", "서울역", "third", true, 1, "female");
+  assert.equal(s.trips[0].status, "DISPATCH_PENDING");
+  assert.deepEqual(tripCounts(s, s.trips[0]), { male: 1, female: 1, limit: 1 });
+  delete s.entries[1].gender;
+  assert.equal(tripCounts(s, s.trips[0]), null);
+});
+test("no estimated breakdown and bounded equal demo limits", async () => {
+  const { recruitment, vacancies } = await import("../src/lib/recruitment.mjs");
+  assert.equal(recruitment(null, null, 0, []), null);
+  assert.equal(recruitment(30, 30, 0, []), null);
+  assert.equal(recruitment(10, 28, 4, []), null);
+  assert.deepEqual(vacancies(recruitment(4, 28, 3, ["female", "male", "female"])), ["male"]);
 });

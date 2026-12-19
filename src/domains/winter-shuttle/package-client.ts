@@ -1,7 +1,9 @@
 "use client";
+import { vacancies } from "../../lib/recruitment.mjs";
 import { packageFixture } from "./package-fixtures";
 import {
   active,
+  tripCounts,
   balancePayment,
   cancelTrip,
   depositPayment,
@@ -28,6 +30,7 @@ export type PackageCommand =
       key: string;
       success: boolean;
       quantity?: number;
+      gender?: string;
     }
   | { kind: "balance"; trip: string; key: string; success: boolean }
   | { kind: "cancel" | "accept-change"; trip: string }
@@ -60,6 +63,7 @@ function view(s: PackageState, user?: string, operator = false) {
     operator,
     trips: s.trips.map((t) => ({
       ...t,
+      counts: tripCounts(s, t),
       count: active(s, t.id).length,
       paid: active(s, t.id).filter((e) => e.balance === "PAID").length,
       occupied:
@@ -178,6 +182,7 @@ export async function packageAction(command: PackageCommand) {
             command.key,
             command.success,
             command.quantity ?? 1,
+            command.gender,
           );
           message = command.success
             ? "테스트 보증금 결제가 승인됐어요."
@@ -228,12 +233,13 @@ export async function packageAction(command: PackageCommand) {
           );
           if (command.step === "fill") {
             ensure(t.status === "OPEN", "이미 모집 완료를 체험했어요.");
-            const n = t.target - active(s, t.id).length;
-            for (let i = 0; i < n; i++) {
+            const slots = vacancies(tripCounts(s, t));
+            ensure(slots.length, "성별 모집 현황을 확인해 주세요.");
+            for (const gender of slots) {
               const id = randomUUID();
               s.people.push({
                 id,
-                preference: { age: 28, interests: ["사진", "여행"], ei: "E", avoid: [] },
+                preference: { gender, age: 28, interests: ["사진", "여행"], ei: "E", avoid: [] },
               });
               depositPayment(s, id, t.id, t.stops[0], randomUUID(), true);
             }
@@ -253,13 +259,14 @@ export async function packageAction(command: PackageCommand) {
           switch (command.operation) {
             case "fill":
             case "replace": {
-              const needed = t.target - active(s, t.id).length;
+              const slots = vacancies(tripCounts(s, t));
+              const needed = slots.length;
               ensure(needed > 0, "추가할 빈자리가 없어요.");
-              for (let i = 0; i < needed; i++) {
+              for (const gender of slots) {
                 const id = randomUUID();
                 s.people.push({
                   id,
-                  preference: { age: 28, interests: ["사진", "여행"], ei: "", avoid: [] },
+                  preference: { gender, age: 28, interests: ["사진", "여행"], ei: "", avoid: [] },
                 });
                 depositPayment(s, id, t.id, t.stops[0], randomUUID(), true);
               }

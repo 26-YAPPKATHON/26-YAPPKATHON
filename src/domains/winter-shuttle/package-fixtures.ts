@@ -17,7 +17,7 @@ export function packageFixture(now = Date.now()): PackageState {
         image: festivalMedia(f.title)?.image || f.image,
         media: festivalMedia(f.title),
         imageKind: festivalMedia(f.title) ? "photo" : f.imageKind,
-        imageAlt: f.imageAlt,
+        imageAlt: festivalMedia(f.title)?.caption ?? f.imageAlt,
         source: f.source,
         credit: f.credit,
         period: f.period,
