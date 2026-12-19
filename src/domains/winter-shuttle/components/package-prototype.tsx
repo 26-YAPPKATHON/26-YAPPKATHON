@@ -1,7 +1,7 @@
 "use client";
 import { Intro } from "./intro";
 import Scene from "@/components/sleigh/scene";
-import type { Config } from "@/lib/sleigh-config";
+import { validConfig, type Config } from "@/lib/sleigh-config";
 import Studio from "@/components/sleigh/sleigh-app";
 import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
@@ -19,6 +19,7 @@ import { sleighEntry } from "../sleigh-access";
 import { packageAction, type PackageCommand, type PackageView } from "../package-client";
 import { DEPOSIT, scheduleValid, type Trip } from "../package-model";
 import {
+  apiRequest,
   packageApi,
   PackageApiError,
   canApplyLive,
@@ -558,7 +559,7 @@ export default function PackagePrototype({
       paymentKey.current = crypto.randomUUID();
       setStage(
         eligible && screen.stage
-          ? screen.stage === "studio"
+          ? screen.stage === "studio" || !readDraft(trip.id, view?.user).complete
             ? "studio"
             : !view?.guest
               ? "guest"
@@ -733,8 +734,16 @@ export default function PackagePrototype({
   const login = async (gender: "male" | "female", age: number) => {
     const r = await action({ kind: "login", gender, age });
     if (!r.ok) return;
-    if (selected) setStage("stop");
-    else setAccount(false);
+    if (selected) {
+      const draft = readDraft(selected, data?.user);
+      if (!draft.complete || !r.view?.user) {
+        setStage("studio");
+        return;
+      }
+      saveDraft(selected, draft.config, true, r.view.user);
+      if (data?.user !== r.view.user) saveDraft(selected, [], false, data?.user);
+      setStage("stop");
+    } else setAccount(false);
   };
   const guestForm = (
     <GuestForm
@@ -763,7 +772,7 @@ export default function PackagePrototype({
           return;
         }
         setApiGender(profile.gender);
-        setStage("stop");
+        setStage("studio");
       } catch (e) {
         error(e);
       }
@@ -774,6 +783,11 @@ export default function PackagePrototype({
   };
   const pay = async (success: boolean) => {
     if (!t || blocked || (gender !== "male" && gender !== "female")) return;
+    const draft = readDraft(t.id, data?.user);
+    if (!draft.complete || !validConfig(draft.config)) {
+      setStage("studio");
+      return;
+    }
     if (transport === "api") {
       if (!success) {
         setMessage("API 결제 실패는 서버 테스트 공급자에서만 제어해요.");
@@ -783,7 +797,12 @@ export default function PackagePrototype({
       try {
         const point = detail?.stops?.find((s) => s.name === stop);
         if (!point) throw new Error();
-        await packageApi.apply(t.id, point.id, paymentKey.current, gender);
+        const application = await packageApi.apply(t.id, point.id, paymentKey.current, gender);
+        await apiRequest(
+          "/me/applications/" + encodeURIComponent(application.applicationId) + "/sleigh",
+          { method: "POST", body: JSON.stringify(draft.config) },
+        );
+        saveDraft(t.id, [], false, data?.user);
         setStage("");
         await loadLive();
         nav("journey");
@@ -793,8 +812,7 @@ export default function PackagePrototype({
         setBusy(false);
       }
     } else {
-      const draft = readDraft(t.id);
-      if (success && draft.complete) {
+      if (success) {
         setBusy(true);
         try {
           if (!(await validateAction(draft.config.map((item) => item.id))).ok) throw Error();
@@ -806,6 +824,7 @@ export default function PackagePrototype({
       }
       const r = await action({
         kind: "deposit",
+        config: draft.config,
         trip: t.id,
         stop,
         key: paymentKey.current,
@@ -813,22 +832,8 @@ export default function PackagePrototype({
       });
       setFailedDeposit(r.ok && !success);
       if (r.ok && success) {
-        const entry = sleighEntry(r.view, t.id);
         nav("journey");
-        if (entry && draft.complete) {
-          try {
-            const key = submissionKey(t.id, entry.id);
-            const saved = await submission(key, draft.config);
-            const channel = new BroadcastChannel(key);
-            channel.postMessage("saved");
-            channel.close();
-            setSubmitted((old) => ({ ...old, [entry.id]: saved }));
-          } catch {
-            setMessage("보증금 결제는 완료됐어요. 내 여정에서 썰매를 다시 제출해 주세요.");
-            return;
-          }
-        }
-        saveDraft(t.id, []);
+        saveDraft(t.id, [], false, data?.user);
       } else paymentKey.current = crypto.randomUUID();
     }
   };
@@ -940,27 +945,24 @@ export default function PackagePrototype({
       />
     );
   if (t && stage === "studio" && !mine && canJoin) {
-    const proceed = () => setStage(data?.guest ? "stop" : "guest");
     return (
       <main
         data-testid="phone-frame"
         className="mx-auto h-dvh max-w-app overflow-y-auto bg-background pb-safe-bottom"
       >
         <Studio
-          key={t.id}
+          key={JSON.stringify([t.id, data?.user])}
           remote={false}
           disabled={busy}
           draft={{
             trip: t.id,
             back: () => history.back(),
-            skip: () => {
-              saveDraft(t.id, readDraft(t.id).config);
-              proceed();
-            },
+            owner: data?.user,
           }}
           onHang={(config) => {
-            saveDraft(t.id, config, true);
-            proceed();
+            if (!validConfig(config) || busy) return;
+            saveDraft(t.id, config, true, data?.user);
+            setStage(data?.guest || transport === "api" ? "stop" : "guest");
           }}
         />
       </main>
@@ -1731,7 +1733,8 @@ export default function PackagePrototype({
                     size="cta"
                     onClick={() => {
                       if (stage === "stop") {
-                        if (!stop) setMessage("탑승 거점을 골라 주세요.");
+                        if (!readDraft(t.id, data?.user).complete) setStage("studio");
+                        else if (!stop) setMessage("탑승 거점을 골라 주세요.");
                         else {
                           setMessage("");
                           setStage("payment");
@@ -1813,11 +1816,7 @@ export default function PackagePrototype({
                         오는 편 {when(t.inbound, t.returnTime)}
                       </li>
                       <li>보증금 결제 순으로 참여가 확정돼요. 실제 청구는 없어요.</li>
-                      <li>
-                        {readDraft(t.id).complete
-                          ? "결제하면 썰매가 제출돼 수정할 수 없어요."
-                          : "잔금을 내기 전 내 여정에서 썰매를 제출해 주세요."}
-                      </li>
+                      <li>결제하면 썰매가 제출돼 수정할 수 없어요.</li>
                       <li>거점 변경 시 동의를 구해요. 배차 실패 시 전액 환불을 요청해요.</li>
                     </ul>
                   </div>
@@ -1852,7 +1851,7 @@ export default function PackagePrototype({
                     </div>
                   </dl>
                   <p className="text-caption leading-relaxed text-content-subtle">
-                    {readDraft(t.id).complete &&
+                    {readDraft(t.id, data?.user).complete &&
                       "결제 성공 시 썰매가 제출되며 이후 수정할 수 없어요. "}
                     보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>

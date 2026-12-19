@@ -30,7 +30,8 @@ try {
       await p.getByRole("heading", { name: "천안세계크리스마스축제", exact: true }).first().click();
       await initial.waitFor();
       await click("참여하기");
-      await click("건너뛰기");
+      await click("은색 공");
+      await click("완성하고 신청하기");
       await click(gender);
       await p.locator("#guest-age").fill("30");
       await p
@@ -51,14 +52,8 @@ try {
       await p.getByText("남 마감 여 마감", { exact: true }).waitFor();
       await click("배차 체험");
       const pay = p.getByRole("button", { name: /잔금 .*결제 체험/ });
-      await p.getByText(/내 썰매를 꾸미고 제출하면/).waitFor();
-      assert.equal(await pay.count(), 0);
       await p.reload();
-      await p.getByText(/내 썰매를 꾸미고 제출하면/).waitFor();
-      assert.equal(await pay.count(), 0);
-      await link("내 썰매 꾸미기");
-      await click("은색 공");
-      await click("썰매 제출하기");
+      await link("내 썰매 보기");
       const saved = p.getByRole("heading", { name: "내 썰매를 제출했어요" });
       await saved.waitFor();
       await p.reload();
