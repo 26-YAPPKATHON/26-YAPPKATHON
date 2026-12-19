@@ -45,7 +45,7 @@ export default function Studio({
     <section inert={disabled}>
       <h1 className="px-section text-xl font-bold">내 썰매 꾸미기</h1>
       <p className="mb-4 px-section pt-1 text-sm text-content-subtle">
-        함께 하고 싶은 활동을 1~3개 골라 주세요.
+        썰매에 붙일 장식을 1~3개 골라 주세요.
       </p>
       <Scene config={config} selected={selected} onSelect={setSelected} onMove={move} />
       <div className="flex min-h-12 items-center justify-between px-section text-sm">
@@ -76,14 +76,14 @@ export default function Studio({
               <svg aria-hidden="true" className="size-11" viewBox="0 0 64 64">
                 <Artwork item={a} width={64} height={64} />
               </svg>
-              {a.activity}
+              {a.name}
             </button>
           );
         })}
       </div>
       <p className="px-section py-2 text-caption text-content-subtle">
         {local
-          ? "저장하면 같은 여행의 트리에 익명으로 걸려요."
+          ? "저장하면 같은 여행의 썰매와 익명으로 비교해요."
           : "저장하면 가상 상대와 매칭을 체험할 수 있어요."}
       </p>
       <div className="sticky bottom-0 bg-surface px-section pt-2 pb-safe-bottom">

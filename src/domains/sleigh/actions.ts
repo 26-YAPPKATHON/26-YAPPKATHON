@@ -2,9 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { samples, validConfig, type Config } from "./constants";
-import { demoAdapter, sampleTree, similarity } from "./matching";
+import { demoAdapter, sampleMatch, similarity } from "./matching";
 
-export async function previewTree(ids: unknown) {
+export async function previewMatch(ids: unknown) {
   if (
     !Array.isArray(ids) ||
     ids.length < 1 ||
@@ -14,13 +14,13 @@ export async function previewTree(ids: unknown) {
     throw Error("잘못된 장식이에요.");
   const config = Array.from(ids, (id, i) => ({ id, x: 130 + i * 70, y: 151 }));
   if (!validConfig(config)) throw Error("잘못된 장식이에요.");
-  return sampleTree(config, samples);
+  return sampleMatch(config, samples);
 }
 
 // Development-only anonymous simulator. Never used to authorize a shuttle operation.
 type Row = { config: Config; seen: number; partner?: string };
 const memory = globalThis as typeof globalThis & { sleighFixtures?: Map<string, Map<string, Row>> };
-export async function simulateTree(trip: string, entry: string, config: Config | null) {
+export async function simulateMatch(trip: string, entry: string, config: Config | null) {
   if (
     process.env.NODE_ENV !== "development" ||
     !/^(localhost|127\.0\.0\.1):3128$/.test((await headers()).get("host") || "")
@@ -71,7 +71,6 @@ export async function simulateTree(trip: string, entry: string, config: Config |
   const partner = rows.get(me.partner ?? "")?.config ?? null;
   return {
     score: partner ? similarity(me.config, partner) : null,
-    people: [...rows.values()].map((v) => ({ config: v.config })),
     partner,
     config: me.config,
   };

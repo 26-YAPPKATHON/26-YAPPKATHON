@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { packageAction } from "@/domains/winter-shuttle/package-client";
 import { sleighEntry } from "@/domains/winter-shuttle/sleigh-access";
-import { simulateTree } from "@/domains/sleigh/actions";
-import TreeApp from "@/domains/sleigh/components/tree-app";
+import { simulateMatch } from "@/domains/sleigh/actions";
+import Comparison from "@/domains/sleigh/components/comparison";
 import { Button } from "@/components/ui/button";
 export default function SleighGate({ trip }: { trip: string }) {
   const [entry, setEntry] = useState<string | null | undefined>(trip ? undefined : null);
@@ -27,7 +27,7 @@ export default function SleighGate({ trip }: { trip: string }) {
     if (previous.current && process.env.NODE_ENV === "development" && location.port === "3128") {
       const revoked = previous.current;
       previous.current = null;
-      await simulateTree(trip, revoked, null).catch(() => {});
+      await simulateMatch(trip, revoked, null).catch(() => {});
     }
     return null;
   }, [trip]);
@@ -49,7 +49,7 @@ export default function SleighGate({ trip }: { trip: string }) {
       window.removeEventListener("storage", changed);
     };
   }, [verify, trip]);
-  if (entry) return <TreeApp key={entry} entry={entry} trip={trip} verify={verify} />;
+  if (entry) return <Comparison key={entry} entry={entry} trip={trip} verify={verify} />;
   return (
     <main className="mx-auto flex min-h-dvh max-w-120 flex-col justify-center bg-surface px-section text-center text-content">
       {entry === undefined ? (

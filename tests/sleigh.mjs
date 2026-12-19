@@ -55,12 +55,12 @@ async function apply(p, title = "담양 산타축제") {
   }
   await click(p, "보증금 10,000원 결제 체험");
   await p.getByRole("link", { name: "내 썰매 꾸미기" }).click();
-  await button(p, "야경 사진").waitFor();
+  await button(p, "금색 공").waitFor();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 }
 const save = (p) => click(p, "썰매 저장하기");
 const waiting = (p) => p.getByRole("heading", { name: "같은 일정의 썰매를 기다려요." }).waitFor();
-const matched = (p) => p.getByRole("heading", { name: "당신의 겨울 짝이 정해졌어요." }).waitFor();
+const matched = (p) => p.getByRole("heading", { name: "두 썰매를 비교했어요" }).waitFor();
 try {
   const a = await open();
   await a.goto(origin);
@@ -73,11 +73,11 @@ try {
   await a.getByText("여행 둘러보기").click();
   await apply(a);
   assert.ok(await button(a, "썰매 저장하기").isDisabled());
-  await button(a, "야경 사진").tap();
-  await click(a, "야경 사진");
-  await click(a, "겨울 산책");
-  await click(a, "따뜻한 차");
-  assert.ok(await button(a, "소품 만들기").isDisabled());
+  await button(a, "금색 공").tap();
+  await click(a, "금색 공");
+  await click(a, "솔방울");
+  await click(a, "진저브레드 쿠키");
+  assert.ok(await button(a, "초록 리본").isDisabled());
   await click(a, "진저브레드 쿠키 삭제");
   const star = button(a, "금색 공 위치 조정");
   const r = await star.boundingBox();
@@ -112,7 +112,7 @@ try {
   }
   await a.setViewportSize({ width: 390, height: 844 });
   if (!local) {
-    await click(a, "마켓 구경");
+    await click(a, "파란 선물");
     await a.route(
       "**/sleigh?*",
       (route) =>
@@ -133,9 +133,10 @@ try {
     assert.ok((await r.text()).includes('"score":0.6666666666666666'));
     console.log("POST", new URL(r.url()).pathname, r.request().postData(), r.status(), 2 / 3);
     await a.getByText(/장식 유사도 67%/).waitFor();
+    assert.equal(await a.getByRole("img", { name: /장식 썰매/ }).count(), 2);
     await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-67-390.png", fullPage: true });
     await click(a, "내 썰매 다시 꾸미기");
-    await click(a, "마켓 구경");
+    await click(a, "파란 선물");
     await click(a, "파란 선물 삭제");
   }
   await save(a);
@@ -144,40 +145,40 @@ try {
     await a.getByText(/장식 유사도 100%/).waitFor();
     await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-result-390.png", fullPage: true });
     await a.getByText("가상 상대의 썰매").waitFor();
-    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).nth(1).waitFor();
+    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
     await click(a, "내 썰매 다시 꾸미기");
     assert.equal(await star.getAttribute("transform"), pos);
     await star.click();
     await click(a, "금색 공 삭제");
     await click(a, "솔방울 위치 조정");
     await click(a, "솔방울 삭제");
-    await click(a, "마켓 구경");
+    await click(a, "파란 선물");
     await save(a);
     await a.getByRole("img", { name: "파란 선물, 초록 리본 장식 썰매" }).first().waitFor();
     await a.reload();
     await matched(a);
     await a.getByText(/장식 유사도 50%/).waitFor();
-    await a.getByText(/두 분 모두 ‘마켓 구경’/).waitFor();
+    await a.getByText(/공통 장식은 ‘파란 선물’/).waitFor();
     await blocked(await open());
   } else {
     await waiting(a);
     const d = await open(360);
     await apply(d);
-    await click(d, "야경 사진");
+    await click(d, "금색 공");
     await save(d);
     await matched(a);
     await matched(d);
-    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).nth(1).waitFor();
+    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
     await a.screenshot({ path: "/tmp/noel-solo-artifacts/2d-result-390.png", fullPage: true });
     await d.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
     const other = await open(430);
     await apply(other, "대관령눈꽃축제");
-    await click(other, "캐럴 공연");
+    await click(other, "은색 공");
     await save(other);
     await waiting(other);
     const odd = await open(1280);
     await apply(odd);
-    await click(odd, "소품 만들기");
+    await click(odd, "초록 리본");
     await save(odd);
     await waiting(odd);
     await a.reload();

@@ -1,20 +1,20 @@
 "use client";
 import Link from "next/link";
 import Scene from "./scene";
-import Tree from "./tree-scene";
+
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { previewTree, simulateTree } from "../actions";
+import { previewMatch, simulateMatch } from "../actions";
 import { common, validConfig, type Config } from "../constants";
 
 import Studio from "./sleigh-app";
-type Result = Awaited<ReturnType<typeof simulateTree>>;
+type Result = Awaited<ReturnType<typeof simulateMatch>>;
 async function preview(config: Config) {
-  const tree = await previewTree(config.map((s) => s.id));
-  if (!tree.partner || tree.score === null || !Number.isFinite(tree.score)) throw Error();
-  return { ...tree, config, people: [{ config }, ...tree.people.slice(1)] };
+  const match = await previewMatch(config.map((s) => s.id));
+  if (!match.partner || match.score === null || !Number.isFinite(match.score)) throw Error();
+  return { ...match, config };
 }
-export default function TreeApp({
+export default function Comparison({
   trip,
   entry,
   verify,
@@ -52,13 +52,13 @@ export default function TreeApp({
     async function refresh(config: Config) {
       try {
         if ((await verify()) !== entry) return;
-        const next = local ? await simulateTree(trip, entry, config) : await preview(config);
+        const next = local ? await simulateMatch(trip, entry, config) : await preview(config);
         if (active) {
           setResult((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
           setError("");
         }
       } catch {
-        if (active) setError("트리를 불러오지 못했어요. 다시 시도해 주세요.");
+        if (active) setError("비교 결과를 불러오지 못했어요. 다시 시도해 주세요.");
       }
     }
     void refresh(saved);
@@ -73,7 +73,7 @@ export default function TreeApp({
     try {
       if ((await verify()) !== entry) return;
       setError("");
-      const next = local ? await simulateTree(trip, entry, config) : await preview(config);
+      const next = local ? await simulateMatch(trip, entry, config) : await preview(config);
       if (!next) throw Error();
       if ((await verify()) !== entry) return;
       localStorage.setItem(key, JSON.stringify(config));
@@ -109,7 +109,7 @@ export default function TreeApp({
         <>
           <section className="px-section">
             <h1 className="text-xl font-bold">
-              {result.partner ? "당신의 겨울 짝이 정해졌어요." : "같은 일정의 썰매를 기다려요."}
+              {result.partner ? "두 썰매를 비교했어요" : "같은 일정의 썰매를 기다려요."}
             </h1>
             {result.partner ? (
               <>
@@ -140,14 +140,7 @@ export default function TreeApp({
                 내 썰매 다시 꾸미기
               </Button>
             )}
-            <h2 className="mt-8 text-xl font-bold">우리 여행의 크리스마스트리</h2>
-            <p className="my-2 text-sm text-content-subtle">
-              {local
-                ? "함께 꾸민 썰매를 감상해 보세요."
-                : "내 썰매와 가상 썰매 3대를 감상해 보세요."}
-            </p>
           </section>
-          <Tree people={result.people} />
         </>
       )}
       <p role="status" className="px-section text-sm text-destructive">

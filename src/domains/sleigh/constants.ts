@@ -31,8 +31,8 @@ export function validConfig(v: unknown): v is Config {
   );
 }
 export function common(a: Config, b: Config) {
-  const shared = a.filter((s) => b.some((t) => t.id === s.id)).map((s) => asset(s.id)!.activity);
+  const shared = a.filter((s) => b.some((t) => t.id === s.id)).map((s) => asset(s.id)!.name);
   return shared.length
-    ? `두 분 모두 ‘${shared.join("’, ‘")}’에 관심이 있어요.`
-    : "서로 다른 활동을 골랐어요.";
+    ? `공통 장식은 ‘${shared.join("’, ‘")}’이에요.`
+    : "서로 다른 장식을 골랐어요.";
 }
