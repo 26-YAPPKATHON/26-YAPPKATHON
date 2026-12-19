@@ -1,7 +1,7 @@
 "use client";
 import { useRef, type PointerEvent } from "react";
-import { asset, base } from "../assets";
-import type { Config, Sticker } from "../constants";
+import { asset, base } from "@/lib/sleigh-assets";
+import type { Config, Sticker } from "@/lib/sleigh-config";
 export function Artwork({
   item,
   x = 0,

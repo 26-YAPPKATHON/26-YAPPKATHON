@@ -23,6 +23,7 @@ try {
       await p.goto(origin);
       await p.getByRole("heading", { name: "천안세계크리스마스축제", exact: true }).first().click();
       await click("참여하기");
+      await click("건너뛰기");
       await click(gender);
       await p.locator("#guest-age").fill("30");
       await p

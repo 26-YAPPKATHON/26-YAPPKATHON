@@ -41,6 +41,25 @@ try {
       assert.equal(await search.inputValue(), "삼거리");
       await card.click();
       await click("참여하기");
+      await click("금색 공");
+      await click("선택 삭제");
+      await click("솔방울");
+      await click("초기화");
+      assert.ok(await button("완성하고 신청하기").isDisabled());
+      await click("파란 선물");
+      await button("파란 선물 위치 조정").press("ArrowRight");
+      await p.reload();
+      await p.getByText("장식 1개").waitFor();
+      assert.equal(
+        await button("파란 선물 위치 조정").getAttribute("transform"),
+        "translate(205 151)",
+      );
+      if (width === 390 && process.env.CAPTURE_DIR)
+        await p.screenshot({ path: process.env.CAPTURE_DIR + "/studio-390.png" });
+      await click(width === 360 ? "건너뛰기" : "완성하고 신청하기");
+      await p.goBack();
+      await p.getByText("장식 1개").waitFor();
+      await click(width === 360 ? "건너뛰기" : "완성하고 신청하기");
       if (width !== 430) await login(width === 360 ? 19 : 30);
       if (width === 360) {
         await dialog.getByText(/만 20~39세/).waitFor();
@@ -60,14 +79,19 @@ try {
         await click("다음");
         await click("결제 실패 체험");
         await click("보증금 결제 다시 시도");
-        await p.getByRole("link", { name: "내 썰매 꾸미기" }).waitFor();
+        await p.getByRole("link", { name: "내 썰매 보기" }).waitFor();
+        await p.reload();
+        await p.getByRole("link", { name: "내 썰매 보기" }).click();
+        await p.getByRole("img", { name: /파란 선물 장식 썰매/ }).waitFor();
+        assert.equal(await button("썰매 제출하기").count(), 0);
+        await p.getByRole("link", { name: "← 내 여정" }).click();
         await click("탑승권");
         await click("내 여정에서 신청 상태 확인");
         await click("신청 취소");
         await p.getByText("개인 신청 취소", { exact: true }).waitFor();
         await p.reload();
         await p.getByText("개인 신청 취소", { exact: true }).waitFor();
-        assert.equal(await p.getByRole("link", { name: "내 썰매 꾸미기" }).count(), 0);
+        assert.equal(await p.getByRole("link", { name: "내 썰매 보기" }).count(), 0);
       }
       assert.deepEqual(errors, []);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

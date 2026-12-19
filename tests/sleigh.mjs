@@ -26,6 +26,7 @@ async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
+  await click(p, "건너뛰기");
   const probe =
     title === "담양 산타축제" && p.viewportSize().width === 390
       ? await p.context().newPage()
