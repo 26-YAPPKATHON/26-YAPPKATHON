@@ -56,7 +56,7 @@ const save = (p) => click(p, "썰매 제출하기");
 const saved = (p) => p.getByRole("heading", { name: "내 썰매를 제출했어요" }).waitFor();
 try {
   const a = await open();
-  await a.goto(origin);
+  await a.goto(origin + "/?panel=preview");
   await click(a, "탑승권");
   await click(a, "확정 후");
   await a.getByText(/화면 미리보기/).waitFor();

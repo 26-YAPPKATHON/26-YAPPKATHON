@@ -1030,11 +1030,16 @@ export default function PackagePrototype({
           data-testid="phone-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"
         >
+          {transport === "fixture" && !showModes && (
+            <p className="px-section py-2 text-xs text-muted-foreground">
+              가상 참가자와 함께하는 체험으로 실제 예약이나 결제는 없어요.
+            </p>
+          )}
           {showModes && (
             <div className="flex items-center justify-between border-b bg-secondary px-section py-2 text-xs">
               <span>
                 {transport === "fixture"
-                  ? "브라우저 여행 체험 / 실제 예약과 결제 없음"
+                  ? "가상 참가자와 여행 체험 / 실제 예약과 결제 없음"
                   : "로컬 API 테스트 / 실제 예약과 결제 없음"}
               </span>
               <button

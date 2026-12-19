@@ -40,7 +40,7 @@ export async function demoPayment(
   );
   const config = await submission(submissionKey(trip, mine.id)).catch(() => null);
   ensure(config, "내 썰매를 먼저 꾸미고 제출해 주세요.");
-  const result = await demoSeat(mine.gender, person.preference.age, config);
+  const result = await demoSeat(mine.gender, person.preference.age, config, trip);
   ensure(
     result &&
       result.occupied.includes(result.seat) &&

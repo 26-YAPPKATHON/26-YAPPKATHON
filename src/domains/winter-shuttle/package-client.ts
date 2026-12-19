@@ -1,4 +1,5 @@
 "use client";
+import { recruitDemoGuests } from "./demo-recruitment";
 import { demoPayment } from "./demo-payment";
 import { vacancies } from "../../lib/recruitment.mjs";
 import { packageFixture } from "./package-fixtures";
@@ -107,6 +108,7 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
     }
     disk.state.now = Math.max(disk.state.now, Date.now());
     expire(disk.state);
+    for (const t of disk.state.trips) recruitDemoGuests(disk.state, t);
     if (command.kind === "refresh" && command.readOnly)
       return {
         ok: true,
@@ -128,9 +130,10 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
           const existing = s.people.find((p) => p.id === sessionData.user);
           ensure(!existing?.guest, "이미 로그인했어요.");
           // 로그아웃 후 새 게스트의 가상 모집과 이전 신청을 분리한다.
-          if (process.env.NODE_ENV === "production" && !existing && s.entries.length) {
+          if (process.env.NODE_ENV === "production" && !existing && s.people.some((p) => p.guest)) {
             (disk.previous ??= []).push(s);
             s = packageFixture();
+            for (const t of s.trips) recruitDemoGuests(s, t);
           }
           const person = existing ?? { id: randomUUID() };
           person.preference = { age, gender };
@@ -146,6 +149,7 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
           sessionData.operator = true;
         } else if (command.kind === "reset") {
           s = packageFixture();
+          for (const t of s.trips) recruitDemoGuests(s, t);
           delete sessionData.user;
         } else if (command.kind === "deposit") {
           ensure(
@@ -214,22 +218,16 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
           }
         } else if (command.kind === "experience") {
           const t = s.trips.find((t) => t.id === command.trip);
-          ensure(
-            t && active(s, t.id).some((e) => e.user === sessionData.user),
-            "먼저 체험 신청을 완료해 주세요.",
-          );
+          const mine = active(s, command.trip).find((e) => e.user === sessionData.user);
+          ensure(t && mine, "먼저 체험 신청을 완료해 주세요.");
           if (command.step === "fill") {
             ensure(t.status === "OPEN", "이미 모집 완료를 체험했어요.");
-            const slots = vacancies(tripCounts(s, t));
-            ensure(slots.length, "성별 모집 현황을 확인해 주세요.");
-            for (const gender of slots) {
-              const id = randomUUID();
-              s.people.push({
-                id,
-                preference: { gender, age: 28 },
-              });
-              depositPayment(s, id, t.id, t.stops[0], randomUUID(), true);
-            }
+            ensure(
+              mine.gender === "male" || mine.gender === "female",
+              "신청 성별을 확인해 주세요.",
+            );
+            recruitDemoGuests(s, t, mine.gender);
+            ensure(active(s, t.id).length === 10, "성별 모집 현황을 확인해 주세요.");
           } else {
             ensure(t.status === "DISPATCH_PENDING", "모집 완료를 먼저 체험해 주세요.");
             t.status = "CONFIRMED";
