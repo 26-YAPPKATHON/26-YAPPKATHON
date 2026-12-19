@@ -8,11 +8,14 @@ import { GuestForm, guestDescription } from "./guest-form";
 import { RudolphRide } from "./rudolph-ride";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
-import { MobileCarousel } from "@/components/mobile/mobile-carousel";
+import { BrandLogo } from "@/components/noel/brand-logo";
+import { MediaCard } from "@/components/noel/media-card";
+import { Badge } from "@/components/ui/badge";
+import { Search } from "lucide-react";
 import { CheckFilter } from "@/components/mobile/line-tabs";
 import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { sleighEntry } from "../sleigh-access";
@@ -29,8 +32,10 @@ import {
 } from "../package-api";
 import { festivalMedia } from "../festival-media";
 import { TicketPreview } from "./ticket-preview";
+import { Landing } from "./landing";
 
 const LOCAL_UI = process.env.NODE_ENV !== "production";
+const noSubscribe = () => () => {};
 type DisplayTrip = Trip & {
   availability?: ApiFestival["status"];
   counts?: ApiFestival["counts"];
@@ -389,6 +394,7 @@ type Screen = {
   seatTrip: string;
   query: string;
   onlyOpen: boolean;
+  region: string;
 };
 
 const screenKey = "noel-current-screen";
@@ -414,6 +420,7 @@ export default function PackagePrototype({
     [selected, setSelected] = useState<string | null>(null),
     [query, setQuery] = useState(""),
     [onlyOpen, setOnlyOpen] = useState(false);
+  const [region, setRegion] = useState("전체");
   const [stage, setStage] = useState(""),
     [stop, setStop] = useState(""),
     [account, setAccount] = useState(false),
@@ -421,7 +428,8 @@ export default function PackagePrototype({
   const [preview, setPreview] = useState<boolean | null>(null),
     [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
-    [landing, setLanding] = useState(false);
+    [landing, setLanding] = useState(false),
+    [welcomeChoice, setWelcome] = useState<boolean | null>(null);
   const [transport, setTransport] = useState<"fixture" | "api">("fixture"),
     [live, setLive] = useState<ApiFestival[]>([]),
     [liveLoaded, setLiveLoaded] = useState(false),
@@ -439,6 +447,16 @@ export default function PackagePrototype({
   useEffect(() => {
     stageTitle.current?.focus();
   }, [stage]);
+  // 처음 들어온 탭에만 랜딩(welcome)을 보여 준다. 보던 화면이 있거나 시연 패널이면 바로 앱으로 간다.
+  // 로고로 여는 자세한 소개(Intro)는 landing 상태로 따로 다룬다.
+  const returning = useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !!sessionStorage.getItem("noel-current-screen") ||
+      new URLSearchParams(location.search).has("panel"),
+    () => false,
+  );
+  const welcome = welcomeChoice ?? !returning;
 
   const [submitted, setSubmitted] = useState<Record<string, Config | null>>({});
   useEffect(() => {
@@ -551,10 +569,13 @@ export default function PackagePrototype({
             : "explore",
       );
       setLanding(!trip && screen.landing === true);
+      // 저장된 화면이 없는 새 탭은 랜딩부터 보여 준다.
+      setWelcome(Object.keys(screen).length === 0);
       setAccount(!trip && screen.account === true && !view?.loggedIn);
       setSeatTrip(view?.entries.find((e) => e.trip === screen.seatTrip && e.seat)?.trip ?? "");
       setQuery(typeof screen.query === "string" ? screen.query : "");
       setOnlyOpen(screen.onlyOpen === true);
+      setRegion(screen.region || "전체");
       setStop(stop);
       paymentKey.current = crypto.randomUUID();
       setStage(
@@ -598,6 +619,7 @@ export default function PackagePrototype({
       seatTrip,
       query,
       onlyOpen,
+      region,
     };
     const previous: Screen | undefined = history.state?.noel;
     const push =
@@ -615,7 +637,7 @@ export default function PackagePrototype({
     if (push) history.pushState({ noel: screen }, "");
     else history.replaceState({ noel: screen }, "");
     sessionStorage.setItem(screenKey, JSON.stringify(screen));
-  }, [ready, tab, selected, stage, stop, landing, account, seatTrip, query, onlyOpen]);
+  }, [ready, tab, selected, stage, stop, landing, account, seatTrip, query, onlyOpen, region]);
 
   const error = (e: unknown) => {
     if (e instanceof PackageApiError) {
@@ -839,6 +861,7 @@ export default function PackagePrototype({
   };
   const visible = trips.filter(
     (t) =>
+      (region === "전체" || region === "서울") &&
       (!query.trim() ||
         [t.title, t.location, ...t.stops].some((text) => text.includes(query.trim()))) &&
       (!onlyOpen || (t.status === "OPEN" && !!t.counts && t.count < t.target)),
@@ -933,6 +956,15 @@ export default function PackagePrototype({
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (welcome)
+    return (
+      <Landing
+        onStart={() => {
+          setWelcome(false);
+          nav("explore");
+        }}
+      />
+    );
   if (landing)
     return (
       <Intro
@@ -973,9 +1005,9 @@ export default function PackagePrototype({
       <div
         ref={setFrame}
         data-testid="phone-frame"
-        className="relative flex h-dvh w-full max-w-120 flex-col overflow-hidden bg-surface text-content"
+        className="relative flex h-dvh w-full max-w-app flex-col overflow-hidden bg-background text-content"
       >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b px-section pt-safe-top">
+        <header className="flex h-app-bar shrink-0 items-center justify-between border-b px-page pt-safe-top">
           <button
             aria-label={selected || landing ? "여행 목록" : "Noël, Solo 소개"}
             onClick={() => {
@@ -985,17 +1017,12 @@ export default function PackagePrototype({
                 scroll.current?.scrollTo({ top: 0 });
               }
             }}
-            className="flex size-11 items-center justify-center"
+            className="flex h-11 items-center justify-center"
           >
-            {selected || landing ? (
-              <ArrowLeft className="size-5" />
-            ) : (
-              <BusFront className="size-6" />
-            )}
+            {selected || landing ? <ArrowLeft className="size-5" /> : <BrandLogo />}
           </button>
-          <span className="text-xs text-content-subtle">
-            {operator ? "운영 시연" : "Noël, Solo"}
-          </span>
+          {operator && <span>운영 시연</span>}
+          {selected && <span className="ml-2 flex-1 font-bold">여행 상세</span>}
           {!selected && !operator && transport === "fixture" && (
             <MobileBottomSheet
               container={frame}
@@ -1246,41 +1273,6 @@ export default function PackagePrototype({
             </>
           ) : tab === "explore" ? (
             <>
-              {trips.length > 0 && (
-                <MobileCarousel
-                  label="겨울 기획전"
-                  items={trips.slice(0, 3).map((t, i) => ({
-                    id: t.id,
-                    label: `${t.title} 기획전`,
-                    onSelect: () => void open(t.id),
-                    content: (
-                      <div className="relative flex h-32 items-center bg-secondary px-5 pb-3">
-                        <p className="max-w-2/3 text-base leading-snug font-bold">
-                          이번 겨울엔
-                          <br />
-                          {t.title.split(" ").slice(0, 3).join(" ")}로 떠나요
-                        </p>
-                        <Image
-                          src={
-                            i === 1
-                              ? "/illustrations/winter-clay-snow.webp"
-                              : i === 2
-                                ? "/illustrations/winter-clay-market.webp"
-                                : "/illustrations/winter-clay.webp"
-                          }
-                          loading="eager"
-                          unoptimized
-                          width={125}
-                          height={100}
-                          alt=""
-                          draggable={false}
-                          className="absolute right-3 h-24 w-28 object-contain"
-                        />
-                      </div>
-                    ),
-                  }))}
-                />
-              )}
               {!trips.length &&
                 ((transport === "fixture" && !data) || (transport === "api" && !liveLoaded) ? (
                   <div role="status" className="h-32 bg-secondary motion-safe:animate-pulse">
@@ -1291,63 +1283,71 @@ export default function PackagePrototype({
                     편성된 여행이 없어요
                   </p>
                 ))}
-              <section className="pt-6">
-                <div className="px-section">
-                  <div className="flex items-center justify-between">
-                    <h1 className="text-xl font-bold">함께 떠나는 겨울 여행</h1>
-                    <CheckFilter checked={onlyOpen} onCheckedChange={setOnlyOpen} label="모집 중" />
-                  </div>
-                  <label className="my-4 block">
-                    <span className="sr-only">여행 검색</span>
-                    <input
-                      type="search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="축제 이름이나 지역, 탑승지로 검색"
-                      className="h-control-medium w-full rounded-lg border border-stroke-subtle bg-surface px-3 text-label"
-                    />
-                  </label>
+              <section className="px-page pt-2">
+                <h1 className="text-xl font-bold text-primary">크리스마스에 어디 갈까요?</h1>
+                <label className="my-4 flex h-12 items-center gap-3 rounded-xl border bg-card px-4">
+                  <Search className="size-5 text-olive" />
+                  <span className="sr-only">여행 검색</span>
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="축제 이름이나 지역, 탑승지로 검색"
+                    className="min-w-0 flex-1 text-label"
+                  />
+                </label>
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {["전체", "서울", "경기", "인천"].map((item) => (
+                    <Button
+                      key={item}
+                      variant="chip"
+                      size="chip"
+                      className="flex-1 px-2"
+                      aria-pressed={region === item}
+                      onClick={() => setRegion(item)}
+                    >
+                      {item === "전체" ? item : item + " 출발"}
+                    </Button>
+                  ))}
+                </div>
+                <div className="mb-2 flex justify-end">
+                  <CheckFilter checked={onlyOpen} onCheckedChange={setOnlyOpen} label="모집 중" />
                 </div>
                 {visible.length ? (
-                  <MobileCarousel
-                    label="함께 가는 여행"
-                    peek
-                    items={visible.map((t, index) => ({
-                      id: t.id,
-                      label: `${t.title} 여행, ${recruitmentLabel(t)}`,
-                      onSelect: () => void open(t.id),
-                      content: (
-                        <>
-                          <div className="relative aspect-3/4 overflow-hidden rounded-xl bg-secondary">
-                            <Image
-                              src={t.image}
-                              alt={t.imageAlt}
-                              fill
-                              draggable={false}
-                              sizes="220px"
-                              loading={index < 3 ? "eager" : "lazy"}
-                              className={
-                                t.imageKind === "photo" ? "object-cover" : "object-contain"
-                              }
-                            />
-                          </div>
-                          <p className="mt-3 text-sm font-semibold text-primary">
-                            {recruitmentLabel(t)}
-                          </p>
-                          <h2 className="mt-1 text-sm font-bold">{t.title}</h2>
-                          <p className="mt-2 text-sm font-semibold">
+                  <div className="space-y-3">
+                    {visible.map((t) => (
+                      <MediaCard
+                        key={t.id}
+                        image={t.image}
+                        imageAlt={t.imageAlt}
+                        title={t.title}
+                        onSelect={() => void open(t.id)}
+                        meta={
+                          <>
+                            {departureDate(t.outbound)} / 서울 출발 /{" "}
                             {t.price ? money(t.price) : "편성 준비 중"}
-                          </p>
-                          <p className="mt-1 text-caption text-content-subtle">
-                            {departureDate(t.outbound)}{" "}
-                            {t.ageMin && t.ageMax
-                              ? `${t.ageMin}~${t.ageMax}세`
-                              : "참여 연령 미확인"}
-                          </p>
-                        </>
-                      ),
-                    }))}
-                  />
+                          </>
+                        }
+                        footer={
+                          <div className="w-full">
+                            <div className="flex items-center justify-between">
+                              <span className="text-caption">
+                                {t.ageMin && t.ageMax
+                                  ? `만 ${t.ageMin}~${t.ageMax}세`
+                                  : "연령 미정"}
+                              </span>
+                              <Badge variant="status">
+                                {t.status === "OPEN" && t.count < t.target
+                                  ? `모집 중 ${t.count}/${t.target}명`
+                                  : tripStatus(t)}
+                              </Badge>
+                            </div>
+                            <p className="mt-1 text-caption text-olive">{recruitmentLabel(t)}</p>
+                          </div>
+                        }
+                      />
+                    ))}
+                  </div>
                 ) : !trips.length ? null : (
                   <div className="px-section py-10">
                     <h2 className="font-bold">조건에 맞는 여행이 없어요</h2>
@@ -1360,6 +1360,7 @@ export default function PackagePrototype({
                       onClick={() => {
                         setQuery("");
                         setOnlyOpen(false);
+                        setRegion("전체");
                       }}
                     >
                       전체 여행 보기
