@@ -4,19 +4,24 @@ AI 도구와 사람이 같이 따르는 기준이다. 해커톤용이라 빠르�
 
 ## 스택
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · shadcn/ui (Radix) · Supabase · Node 26 · pnpm
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · shadcn/ui (Radix) · Prisma 7 · Supabase(Postgres) · Node 26 · pnpm
 
 ## 서버와 데이터
 
-- Next 하나로 화면과 서버를 같이 만든다. 따로 BE 서버를 두지 않는다.
+- Next 하나로 화면과 서버를 같이 만든다. 따로 BE 서버를 두지 않는다. 로그인은 없다.
 - 기본은 서버 컴포넌트다. 상태나 이벤트가 필요한 곳만 `"use client"`를 붙인다.
-- 데이터 읽기는 서버 컴포넌트에서, 쓰기는 서버 액션(`"use server"`)으로 한다. 외부에서 호출해야 할 때만 Route Handler(`app/api/.../route.ts`)를 쓴다.
-- DB와 로그인은 Supabase를 쓴다.
-  - 서버: `@/lib/supabase/server`의 `createClient()`를 요청마다 호출한다.
-  - 클라이언트 컴포넌트: `@/lib/supabase/client`의 `createClient()`.
-  - `src/proxy.ts`가 요청마다 로그인 세션을 갱신한다. 지우지 않는다.
-- 테이블에는 RLS(Row Level Security)를 켜고 정책을 둔다. 공개 키(publishable key)는 브라우저에 노출되므로 RLS가 유일한 방어선이다.
-- 비밀 키(service role / secret key)는 `NEXT_PUBLIC_`을 붙이지 않고 서버 코드에서만 읽는다.
+- DB는 Supabase Postgres이고, 접근은 Prisma로만 한다. `@/lib/db`의 `db`를 서버 코드(서버 컴포넌트, 서버 액션, Route Handler)에서만 쓴다. 클라이언트 컴포넌트에서 import하면 빌드가 막힌다(`server-only`).
+- 읽기는 서버 컴포넌트에서, 쓰기는 서버 액션(`"use server"`)으로 한다. 외부에서 호출해야 할 때만 Route Handler(`app/api/.../route.ts`)를 쓴다.
+- 서버 액션은 누구나 호출할 수 있는 공개 엔드포인트다. 입력은 서버에서 다시 검사한다.
+- DB를 읽는 페이지는 `await connection()`(`next/server`)으로 요청 때 렌더링한다. 빌드 때 DB에 접속하지 않게 하기 위해서다.
+- 예시는 `src/domains/memos`와 `src/app/memos`에 있다. 새 도메인도 같은 모양(`queries.ts`, `actions.ts`, `components/`)으로 만든다.
+
+## DB 스키마
+
+- 스키마는 `prisma/schema.prisma`에 쓰고, `pnpm db:migrate --name <이름>`으로 마이그레이션을 만든다. 대시보드에서 테이블을 직접 만들거나 고치지 않는다.
+- 새 테이블을 만드는 마이그레이션에는 `ALTER TABLE "<테이블>" ENABLE ROW LEVEL SECURITY;`를 추가한다. Supabase 공개 API로 테이블이 열리지 않게 막는 용도다. Prisma는 영향을 받지 않는다.
+- Prisma 7로 고정한다. 설정 파일은 `prisma7.config.ts`다. Prisma 8 문법이나 설정을 쓰지 않는다.
+- 클라이언트는 `src/generated/prisma`에 생성된다(git에 올리지 않음). `pnpm install` 때 자동 생성되고, 스키마를 바꾸면 `pnpm prisma generate`.
 
 ## 스타일
 
@@ -33,7 +38,8 @@ src/
   domains/<도메인>/    그 도메인에서만 쓰는 코드 (components, actions, utils …)
   components/ui/      shadcn 컴포넌트
   components/         여러 도메인이 같이 쓰는 UI
-  lib/                Supabase 클라이언트, cn 등 공통 함수
+  lib/                db(Prisma), cn 등 공통 함수
+  generated/          Prisma가 생성한 코드. 고치지 않는다
 ```
 
 - 도메인은 다른 도메인을 import하지 않는다. 공통 폴더는 도메인을 import하지 않는다. 둘 다 lint가 막는다.

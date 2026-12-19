@@ -15,3 +15,5 @@ next-env.d.ts
 .DS_Store
 *.pem
 .pnpm-debug.log*
+
+/src/generated/prisma
