@@ -2,7 +2,7 @@
 import { GuestForm, guestDescription } from "./guest-form";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
@@ -21,8 +21,10 @@ import {
 } from "../package-api";
 import { festivalMedia } from "../festival-media";
 import { TicketPreview } from "./ticket-preview";
+import { Landing } from "./landing";
 
 const LOCAL_UI = process.env.NODE_ENV !== "production";
+const noSubscribe = () => () => {};
 type DisplayTrip = Trip & {
   availability?: ApiFestival["status"];
   counts?: ApiFestival["counts"];
@@ -372,7 +374,7 @@ export default function PackagePrototype() {
   const [preview, setPreview] = useState<boolean | null>(null),
     [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
-    [landing, setLanding] = useState(false);
+    [landingChoice, setLanding] = useState<boolean | null>(null);
   const [transport, setTransport] = useState<"fixture" | "api">("fixture"),
     [live, setLive] = useState<ApiFestival[]>([]),
     [liveLoaded, setLiveLoaded] = useState(false),
@@ -385,6 +387,15 @@ export default function PackagePrototype() {
   useEffect(() => {
     stageTitle.current?.focus();
   }, [stage]);
+  // 처음 들어온 탭에만 소개 화면을 보여 준다. 보던 화면이 있거나 시연 패널이면 바로 앱으로 간다.
+  const returning = useSyncExternalStore(
+    noSubscribe,
+    () =>
+      !!sessionStorage.getItem("noel-current-screen") ||
+      new URLSearchParams(location.search).has("panel"),
+    () => false,
+  );
+  const landing = landingChoice ?? !returning;
 
   const action = async (cmd: PackageCommand) => {
     setBusy(true);
@@ -719,6 +730,15 @@ export default function PackagePrototype() {
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (landing)
+    return (
+      <Landing
+        onStart={() => {
+          setLanding(false);
+          nav("explore");
+        }}
+      />
+    );
   return (
     <div className="flex min-h-dvh justify-center bg-muted">
       <div
@@ -827,35 +847,7 @@ export default function PackagePrototype() {
               {message}
             </p>
           )}
-          {landing ? (
-            <section className="p-section py-10">
-              <p className="text-sm font-semibold text-primary">Noël, Solo</p>
-              <h1 className="mt-4 text-3xl leading-snug font-bold">
-                혼자 고른 여행,
-                <br />
-                옆자리에서 시작되는 인사
-              </h1>
-              <Image
-                src="/illustrations/winter-clay.webp"
-                width={360}
-                height={220}
-                alt="겨울 셔틀과 눈 쌓인 전나무"
-                className="my-6 h-52 w-full object-contain"
-              />
-              <p className="leading-relaxed text-content-subtle">
-                운영팀이 준비한 서울 출발 왕복 셔틀에 본인 한 자리만 신청해요. 축제를 함께
-                둘러보거나 각자 시간을 보내도 좋아요.
-              </p>
-              <Button className="mt-6 w-full" onClick={() => setLanding(false)}>
-                겨울 여행 찾기
-              </Button>
-              <DomainGuide
-                topic="옆자리 정하는 법"
-                container={frame}
-                className="mt-5 text-sm underline"
-              />
-            </section>
-          ) : operator ? (
+          {operator ? (
             <section className="p-section">
               <h1 className="mt-5 text-xl font-bold">분리된 운영 테스트</h1>
               <p className="my-3 text-sm text-content-subtle">

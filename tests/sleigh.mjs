@@ -17,6 +17,12 @@ async function open(width = 390) {
 }
 const button = (p, name) => p.getByRole("button", { name, exact: true });
 const click = (p, name) => button(p, name).click();
+// 새 탭은 소개 화면부터 보여 준다. 여행 목록으로 들어간다.
+async function enter(p) {
+  await p.goto(origin);
+  await p.waitForLoadState("networkidle");
+  await click(p, "버스 소개팅 시작하기");
+}
 async function blocked(p, trip = "lights") {
   await p.goto(origin + "/sleigh?trip=" + trip);
   await p.getByText("여행 둘러보기", { exact: true }).waitFor();
@@ -55,7 +61,7 @@ const save = (p) => click(p, "썰매 제출하기");
 const saved = (p) => p.getByRole("heading", { name: "내 썰매를 저장했어요" }).waitFor();
 try {
   const a = await open();
-  await a.goto(origin);
+  await enter(a);
   await click(a, "탑승권");
   await click(a, "확정 후");
   await a.getByText(/화면 미리보기/).waitFor();
@@ -163,7 +169,7 @@ try {
   await blocked(await open());
   await blocked(a, "snow");
   const cancel = await a.context().newPage();
-  await cancel.goto(origin);
+  await enter(cancel);
   await click(cancel, "내 여정");
   await a.goto(origin + "/sleigh?trip=lights");
   await saved(a);
