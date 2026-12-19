@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
 import { MobileCarousel } from "@/components/mobile/mobile-carousel";
 import { CheckFilter } from "@/components/mobile/line-tabs";
+import { sleighEntry } from "../sleigh-access";
 import { packageAction, type PackageCommand, type PackageView } from "../package-client";
 import { DEPOSIT, INTERESTS, scheduleValid, type Trip, type Preference } from "../package-model";
 import {
@@ -1191,6 +1192,13 @@ export default function PackagePrototype() {
                         <h2 className="text-lg font-bold">{trip.title}</h2>
                         <div className="mt-4">
                           <JourneySchedule trip={trip} stop={e.stop} />
+                          {tab === "journey" && sleighEntry(data, trip.id)?.id === e.id && (
+                            <Button asChild className="mt-4 h-12 w-full text-base font-semibold">
+                              <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
+                                내 썰매 꾸미기
+                              </a>
+                            </Button>
+                          )}
                         </div>
                         <div className="my-4 border-y py-4">
                           <p className="flex justify-between text-sm font-semibold">
