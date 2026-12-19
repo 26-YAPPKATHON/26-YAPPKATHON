@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 /** 사진이 위에 붙은 목록 카드 (홈의 여행 카드). href가 있으면 카드 전체가 링크다. */
 export function MediaCard({
   href,
+  onSelect,
   image,
   imageAlt,
   title,
@@ -15,6 +16,7 @@ export function MediaCard({
   className,
 }: {
   href?: string;
+  onSelect?: () => void;
   image: string;
   imageAlt: string;
   title: ReactNode;
@@ -30,7 +32,7 @@ export function MediaCard({
       <div className="flex flex-col gap-1.5 px-4 pt-3 pb-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-heading text-primary">{title}</h3>
-          {href && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+          {(href || onSelect) && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
         </div>
         {meta && <p className="text-caption text-muted-foreground">{meta}</p>}
         {footer && <div className="flex items-center justify-between gap-2">{footer}</div>}
@@ -39,10 +41,16 @@ export function MediaCard({
   );
   const classes = cn(
     "flex flex-col overflow-hidden rounded-xl border bg-card shadow-card",
-    href &&
+    (href || onSelect) &&
       "transition-colors hover:border-cinnamon focus-visible:outline-2 focus-visible:outline-ring",
     className,
   );
+  if (onSelect)
+    return (
+      <button className={cn(classes, "w-full text-left")} onClick={onSelect}>
+        {body}
+      </button>
+    );
   return href ? (
     <Link href={href} className={classes}>
       {body}
