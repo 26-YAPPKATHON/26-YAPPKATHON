@@ -59,7 +59,9 @@ try {
         assert.ok(await pickup.isChecked());
         await click("다음");
         await click("결제 실패 체험");
+        await p.getByText("남 4/5 여 4/5", { exact: true }).first().waitFor();
         await click("보증금 결제 다시 시도");
+        await p.getByText("남 4/5 여 마감", { exact: true }).waitFor();
         await p.getByRole("link", { name: "내 썰매 꾸미기" }).waitFor();
         await click("탑승권");
         await click("내 여정에서 신청 상태 확인");
@@ -67,6 +69,7 @@ try {
         await p.getByText("개인 신청 취소", { exact: true }).waitFor();
         await p.reload();
         await p.getByText("개인 신청 취소", { exact: true }).waitFor();
+        await p.getByText("남 4/5 여 4/5", { exact: true }).waitFor();
         assert.equal(await p.getByRole("link", { name: "내 썰매 꾸미기" }).count(), 0);
       }
       assert.deepEqual(errors, []);

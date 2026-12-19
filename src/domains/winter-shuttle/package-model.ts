@@ -11,7 +11,13 @@ export type Preference = {
   gender?: string;
   intro?: string;
 };
-export type Person = { id: string; guest?: boolean; birthYear?: number; preference?: Preference };
+export type Person = {
+  id: string;
+  demoOrnaments?: string[];
+  guest?: boolean;
+  birthYear?: number;
+  preference?: Preference;
+};
 export type TripState = "OPEN" | "DISPATCH_PENDING" | "CONFIRMED" | "ISSUED" | "CANCELLED";
 export type Trip = {
   media?: {
