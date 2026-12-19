@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
 import type { Prisma, TravelPackage, Festival, Application } from "@/generated/prisma/client";
 import { ApiError, profileInput, type Profile } from "./validation";
+import { ownSleigh, submittedPairs } from "./sleigh";
 import { match } from "./matching";
 import { errorStatus } from "./constants";
 type Tx = Prisma.TransactionClient;
@@ -516,6 +517,20 @@ export async function handle(request: Request, path: string[]): Promise<Response
       return json(
         await locked(a.packageId, async (tx, p) => {
           const current = await tx.application.findUniqueOrThrow({ where: { id: a.id } });
+          if (
+            path.length === 4 &&
+            path[3] === "sleigh" &&
+            (method === "GET" || method === "POST")
+          ) {
+            if (
+              current.accountId !== user!.id ||
+              current.packageId !== p.id ||
+              p.scheduleStatus !== "confirmed" ||
+              !["open", "closed"].includes(p.recruitmentStatus)
+            )
+              throw new ApiError("INVALID_STATE");
+            return ownSleigh(tx, current, method === "POST" ? await body(request) : undefined);
+          }
           if (path.length === 3 && method === "DELETE") {
             if (current.cancelReason === "user_cancelled") return application(current, p);
             if (
@@ -550,7 +565,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
             });
             const riders = await tx.application.findMany({
               where: { packageId: p.id, status: "balance_due", balancePaid: true },
-              include: { account: true },
+              include: { account: true, sleigh: true },
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             });
             if (riders.length % 2) {
@@ -561,23 +576,37 @@ export async function handle(request: Request, path: string[]): Promise<Response
                 data: { registeredCount: { decrement: 1 } },
               });
             }
-            const pairs = match(
-              riders.map((r) => ({
-                id: r.id,
-                birthYear: r.account.birthYear,
-                profile: r.account.profile as Profile,
-              })),
-            );
-            for (let i = 0; i < pairs.length; i++) {
-              const seats = [
-                `${Math.floor(i / 2) + 1}${i % 2 ? "C" : "A"}`,
-                `${Math.floor(i / 2) + 1}${i % 2 ? "D" : "B"}`,
-              ];
-              for (let j = 0; j < 2; j++)
+            const submitted = submittedPairs(riders);
+            if (submitted) {
+              for (const c of submitted) {
                 await tx.application.update({
-                  where: { id: pairs[i][j].id },
-                  data: { status: "ticketed", seat: seats[j], mateSeat: seats[1 - j] },
+                  where: { id: c.womanId },
+                  data: { status: "ticketed", seat: c.womanSeat, mateSeat: c.manSeat },
                 });
+                await tx.application.update({
+                  where: { id: c.manId },
+                  data: { status: "ticketed", seat: c.manSeat, mateSeat: c.womanSeat },
+                });
+              }
+            } else {
+              const pairs = match(
+                riders.map((r) => ({
+                  id: r.id,
+                  birthYear: r.account.birthYear,
+                  profile: r.account.profile as Profile,
+                })),
+              );
+              for (let i = 0; i < pairs.length; i++) {
+                const seats = [
+                  `${Math.floor(i / 2) + 1}${i % 2 ? "C" : "A"}`,
+                  `${Math.floor(i / 2) + 1}${i % 2 ? "D" : "B"}`,
+                ];
+                for (let j = 0; j < 2; j++)
+                  await tx.application.update({
+                    where: { id: pairs[i][j].id },
+                    data: { status: "ticketed", seat: seats[j], mateSeat: seats[1 - j] },
+                  });
+              }
             }
             return application(await tx.application.findUniqueOrThrow({ where: { id: a.id } }), p);
           }

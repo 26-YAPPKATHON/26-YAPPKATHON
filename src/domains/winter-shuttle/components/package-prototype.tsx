@@ -1622,6 +1622,11 @@ function LiveJourneys({
             / {countLabel(e.festival.counts)}
           </p>
           <p className="mt-3 text-sm">보증금 10,000원 납부 체험 완료</p>
+          {e.status !== "cancelled" && !e.refund && e.payment.deposit === "paid" && (
+            <Button asChild className="mt-4 w-full">
+              <a href={`/sleigh?trip=${encodeURIComponent(e.festival.id)}`}>내 썰매 꾸미기</a>
+            </Button>
+          )}
           {e.status === "balance_due" && (
             <>
               <p className="mt-3 text-sm">

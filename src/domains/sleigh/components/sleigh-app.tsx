@@ -5,9 +5,11 @@ import { assets, asset } from "../assets";
 import { validConfig, type Config, type Sticker } from "../constants";
 import Scene, { Artwork } from "./scene";
 export default function Studio({
+  remote,
   disabled,
   onHang,
 }: {
+  remote: boolean;
   disabled: boolean;
   onHang: (config: Config) => void;
 }) {
@@ -78,7 +80,7 @@ export default function Studio({
         })}
       </div>
       <p className="px-section py-2 text-caption text-content-subtle">
-        이 브라우저에 저장돼요. 제출하면 수정할 수 없어요.
+        {remote ? "내 신청에 저장돼요." : "이 브라우저에 저장돼요."} 제출하면 수정할 수 없어요.
       </p>
       <div className="sticky bottom-0 bg-surface px-section pt-2 pb-safe-bottom">
         <Button
