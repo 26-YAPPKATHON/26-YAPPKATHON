@@ -1,3 +1,4 @@
+import { FESTIVALS } from "@/domains/winter-shuttle/constants";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { AppBar, AppFrame, BottomActionBar } from "@/components/noel/app-shell";
@@ -14,6 +15,13 @@ export default async function TripDetailPage({ params }: PageProps<"/trips/[trip
   const trip = await getTrip(tripId);
   if (!trip) notFound();
 
+  const demo = FESTIVALS.find(
+    (f) =>
+      trip.departureRegion === "서울" &&
+      trip.status !== "closed" &&
+      f.title === trip.festival.title &&
+      (!trip.visitDate || trip.visitDate === f.date.slice(0, 10).replaceAll(".", "-")),
+  );
   return (
     <AppFrame>
       <AppBar title="여행 상세" backHref="/trips" />
@@ -21,7 +29,7 @@ export default async function TripDetailPage({ params }: PageProps<"/trips/[trip
         <TripDetailContent trip={trip} />
       </main>
       <BottomActionBar>
-        <TripDetailCta trip={trip} />
+        <TripDetailCta trip={trip} demo={demo} />
       </BottomActionBar>
     </AppFrame>
   );

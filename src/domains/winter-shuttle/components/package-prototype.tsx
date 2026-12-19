@@ -505,6 +505,21 @@ export default function PackagePrototype({
           setSelected(screen.selected || null);
           setTab(screen.tab || "explore");
         } else {
+          const requested = new URLSearchParams(location.search).get("decorate");
+          const destination = r.view?.trips.find((trip) => trip.id === requested);
+          if (destination) {
+            const existing = r.view?.entries.some((e) => e.trip === destination.id);
+            const screen = existing
+              ? { tab: "journey" }
+              : {
+                  selected: destination.id,
+                  stage:
+                    destination.status === "OPEN" && destination.count < destination.target
+                      ? "studio"
+                      : "",
+                };
+            history.replaceState({ noel: screen }, "", "/");
+          }
           restore(r.view);
           setReady(true);
         }
@@ -514,7 +529,11 @@ export default function PackagePrototype({
       const screen = readScreen();
       const trip = view?.trips.find((t) => t.id === screen.selected);
       const stop = trip?.stops.find((point) => point === screen.stop) ?? trip?.stops[0] ?? "";
-      const eligible = trip?.status === "OPEN" && !view?.entries.some((e) => e.trip === trip.id);
+      const eligible =
+        trip?.status === "OPEN" &&
+        trip.count < trip.target &&
+        scheduleValid(trip) &&
+        !view?.entries.some((e) => e.trip === trip.id);
       restoring.current = true;
       setSelected(trip?.id ?? null);
       setTab(

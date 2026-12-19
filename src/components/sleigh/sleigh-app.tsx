@@ -6,6 +6,14 @@ import { Button } from "@/components/ui/button";
 import { assets, asset } from "@/lib/sleigh-assets";
 import { validConfig, type Config, type Sticker } from "@/lib/sleigh-config";
 import Scene, { Artwork } from "./scene";
+const palette = [
+  "blue-present",
+  "green-bow",
+  "pinecone",
+  "silver-ball",
+  "gold-ball",
+  "gingerbread",
+].map((id) => asset(id)!);
 export default function Studio({
   remote,
   disabled,
@@ -79,25 +87,23 @@ export default function Studio({
         <p className="my-3 text-sm text-olive">
           마음에 드는 장식을 1~3개 골라 나만의 썰매를 만들어 보세요.
         </p>
-        <div className="rounded-3xl border bg-secondary">
+        <div className="rounded-3xl border bg-secondary [&>svg]:scale-85">
           <Scene config={config} selected={selected} onSelect={setSelected} onMove={move} />
         </div>
         <div className="flex min-h-12 items-center gap-2 text-caption">
           <p className="mr-auto text-olive" aria-live="polite">
             장식 {config.length}개
           </p>
-          {
-            <button
-              disabled={!selected}
-              className="rounded-lg border px-3 py-2 disabled:opacity-50"
-              onClick={() => {
-                setConfig(config.filter((s) => s.id !== selected));
-                setSelected("");
-              }}
-            >
-              {draft || !selected ? "선택" : asset(selected)!.name} 삭제
-            </button>
-          }
+          <button
+            disabled={!selected}
+            className="rounded-lg border px-3 py-2 disabled:opacity-50"
+            onClick={() => {
+              setConfig(config.filter((s) => s.id !== selected));
+              setSelected("");
+            }}
+          >
+            {draft || !selected ? "선택" : asset(selected)!.name} 삭제
+          </button>
           <button
             className="rounded-lg border px-3 py-2"
             onClick={() => {
@@ -111,7 +117,7 @@ export default function Studio({
         <h2 className="font-bold">오너먼트 고르기</h2>
         <p className="text-caption text-olive">장식을 눌러 추가하고, 끌어서 위치를 바꿔요.</p>
         <div className="grid grid-cols-3 gap-2 py-2">
-          {assets.map((a) => {
+          {(draft ? palette : assets).map((a) => {
             const active = config.some((s) => s.id === a.id);
             return (
               <button
