@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import Link from "next/link";
+
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -136,8 +136,8 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
 
       <Notice>
         <p>
-          <strong className="font-bold">돌아오는 버스는 없어요.</strong> 축제장 도착까지만 운행해요.
-          모두 혼자 신청하고, 승인 없이 결제한 순서로 참여해요.
+          <strong className="font-bold">왕복 여행이에요.</strong> 돌아오는 시각은 신청 전에
+          확인하세요. 모두 혼자 신청하고, 승인 없이 결제한 순서로 참여해요.
         </p>
       </Notice>
     </div>
@@ -151,15 +151,24 @@ function deadline(iso: string): ReactNode {
 }
 
 /** 하단 주요 버튼. 상태에 따라 참여 링크 또는 비활성 버튼. */
-export function TripDetailCta({ trip }: { trip: TripDetail }) {
-  // TODO(JOIN-06): 이미 신청한 사용자에게는 '내 신청 보기'를 보여 준다. 신청 데이터가 생기면 연결한다.
-  if (trip.status === "recruiting") {
+export function TripDetailCta({
+  trip,
+  demo,
+}: {
+  trip: TripDetail;
+  demo?: { id: string; date: string; fare: number };
+}) {
+  if (demo)
     return (
-      <Button asChild size="cta">
-        <Link href={`/trips/${trip.id}/sleigh`}>혼자 참여하기</Link>
-      </Button>
+      <>
+        <p className="text-caption text-olive">
+          왕복 체험 일정 {demo.date} / {demo.fare.toLocaleString("ko-KR")}원 / 실제 예약 아님
+        </p>
+        <Button asChild size="cta">
+          <a href={`/?decorate=${encodeURIComponent(demo.id)}`}>참여하기</a>
+        </Button>
+      </>
     );
-  }
   return (
     <Button size="cta" disabled>
       {trip.status === "closed" ? "모집이 마감됐어요" : "모집 준비 중이에요"}

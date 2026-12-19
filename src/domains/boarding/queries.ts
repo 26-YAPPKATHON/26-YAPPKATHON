@@ -7,5 +7,6 @@ import { BOARDING_FIXTURES } from "./fixtures";
  * 실제 연결 시 이 함수만 바꾸고, 다른 사람의 탑승권 요청은 null로 거부한다.
  */
 export async function getBoardingPass(tripId: string): Promise<BoardingPass | null> {
+  if (process.env.NODE_ENV === "production") return null;
   return BOARDING_FIXTURES.find((p) => p.tripId === tripId) ?? null;
 }

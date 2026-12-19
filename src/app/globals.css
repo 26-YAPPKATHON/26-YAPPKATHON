@@ -40,6 +40,138 @@
   --shadow-card: 0 5px 16px rgb(69 54 42 / 4%);
   --shadow-cta: 0 4px 10px rgb(120 33 30 / 13%);
   --shadow-bar: 0 -6px 20px rgb(73 50 34 / 3%);
+
+  /* 루돌프 썰매 연출: 매칭되면 함께 출발, 안 되면 루돌프만 달려간다 */
+  --animate-rudolph-ride: rudolph-ride 3.4s ease-in-out 0.2s both;
+  --animate-rudolph-dash: rudolph-dash 1.4s ease-in 0.4s both;
+  --animate-sleigh-left: sleigh-left 1s ease-in-out 1.3s both;
+
+  @keyframes rudolph-ride {
+    0% {
+      transform: translateX(110%);
+    }
+    35%,
+    60% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(-160%);
+    }
+  }
+  @keyframes rudolph-dash {
+    0%,
+    35% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(-400%);
+    }
+  }
+  /* 밤하늘 비행 연출 */
+  --animate-fly-away: fly-away 4s ease-in-out 0.2s both;
+  --animate-fly-alone: fly-alone 1.8s ease-in 0.5s both;
+  --animate-heart-pop: heart-pop 4s ease-out 0.2s both;
+  --animate-sleigh-hop: sleigh-hop 0.9s ease-out 1.7s both;
+  --animate-bubble-in: bubble-in 0.5s ease-out 2.4s both;
+  --animate-ride-end: bubble-in 0.6s ease-out 3.6s both;
+  --animate-twinkle: twinkle 1.6s ease-in-out infinite;
+  --animate-twinkle-slow: twinkle 2.4s ease-in-out 0.5s infinite;
+
+  @keyframes fly-away {
+    0% {
+      transform: translateX(120%);
+    }
+    30%,
+    55% {
+      transform: translate(0, 0) rotate(0);
+    }
+    100% {
+      transform: translate(-130%, -150%) rotate(-14deg);
+    }
+  }
+  @keyframes fly-alone {
+    0%,
+    25% {
+      transform: translate(0, 0) rotate(0);
+    }
+    100% {
+      transform: translate(-260%, -180%) rotate(-18deg);
+    }
+  }
+  @keyframes heart-pop {
+    0%,
+    30% {
+      opacity: 0;
+      transform: scale(0);
+    }
+    38% {
+      opacity: 1;
+      transform: scale(1.5);
+    }
+    44%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes sleigh-hop {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0);
+    }
+    30% {
+      transform: translateY(-10px);
+    }
+    80% {
+      transform: translateY(-3px);
+    }
+  }
+  @keyframes bubble-in {
+    0% {
+      opacity: 0;
+      transform: translateY(4px) scale(0.6);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes twinkle {
+    0%,
+    100% {
+      opacity: 0.25;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes sleigh-left {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    25% {
+      transform: rotate(-6deg);
+    }
+    50% {
+      transform: rotate(4deg);
+    }
+    75% {
+      transform: rotate(-2deg);
+    }
+  }
+}
+
+/* 시안 일러스트에서 잘라 낸 루돌프의 가장자리(나무, 눈)를 흐리게 지운다 */
+@utility rudolph-mask {
+  mask-image: radial-gradient(ellipse 46% 50% at 52% 52%, black 70%, transparent 100%);
+}
+
+/* 밤하늘 연출 아래쪽 눈 언덕 */
+@utility snow-hill {
+  border-top-left-radius: 50% 100%;
+  border-top-right-radius: 50% 100%;
 }
 
 @theme inline {

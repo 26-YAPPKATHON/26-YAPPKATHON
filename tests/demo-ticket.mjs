@@ -30,6 +30,7 @@ try {
       await p.getByRole("heading", { name: "천안세계크리스마스축제", exact: true }).first().click();
       await initial.waitFor();
       await click("참여하기");
+      await click("건너뛰기");
       await click(gender);
       await p.locator("#guest-age").fill("30");
       await p
@@ -37,7 +38,8 @@ try {
         .getByRole("button", { name: "비회원 로그인", exact: true })
         .click();
       await p.locator('input[name="pickup"]').first().check();
-      await click("다음");
+      await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+      await click("보증금 결제하기");
       await click("보증금 10,000원 결제 체험");
       const joined = p.getByText(gender === "남성" ? "남 마감 여 4/5" : "남 4/5 여 마감", {
         exact: true,

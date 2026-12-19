@@ -1,5 +1,8 @@
 "use client";
+import Studio from "@/components/sleigh/sleigh-app";
+import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
+import { RudolphRide } from "./rudolph-ride";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -393,7 +396,11 @@ function readScreen(): Partial<Screen> {
   }
 }
 
-export default function PackagePrototype() {
+export default function PackagePrototype({
+  validateAction,
+}: {
+  validateAction: (ids: string[]) => Promise<{ ok: boolean }>;
+}) {
   const [data, setData] = useState<PackageView | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -418,6 +425,7 @@ export default function PackagePrototype() {
     [detail, setDetail] = useState<ApiFestival | null>(null),
     [liveEntries, setLiveEntries] = useState<ApiApplication[]>([]),
     [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const [failedDeposit, setFailedDeposit] = useState(false);
   const [seatTrip, setSeatTrip] = useState("");
   const [ready, setReady] = useState(false);
@@ -499,6 +507,21 @@ export default function PackagePrototype() {
           setSelected(screen.selected || null);
           setTab(screen.tab || "explore");
         } else {
+          const requested = new URLSearchParams(location.search).get("decorate");
+          const destination = r.view?.trips.find((trip) => trip.id === requested);
+          if (destination) {
+            const existing = r.view?.entries.some((e) => e.trip === destination.id);
+            const screen = existing
+              ? { tab: "journey" }
+              : {
+                  selected: destination.id,
+                  stage:
+                    destination.status === "OPEN" && destination.count < destination.target
+                      ? "studio"
+                      : "",
+                };
+            history.replaceState({ noel: screen }, "", "/");
+          }
           restore(r.view);
           setReady(true);
         }
@@ -508,7 +531,11 @@ export default function PackagePrototype() {
       const screen = readScreen();
       const trip = view?.trips.find((t) => t.id === screen.selected);
       const stop = trip?.stops.find((point) => point === screen.stop) ?? trip?.stops[0] ?? "";
-      const eligible = trip?.status === "OPEN" && !view?.entries.some((e) => e.trip === trip.id);
+      const eligible =
+        trip?.status === "OPEN" &&
+        trip.count < trip.target &&
+        scheduleValid(trip) &&
+        !view?.entries.some((e) => e.trip === trip.id);
       restoring.current = true;
       setSelected(trip?.id ?? null);
       setTab(
@@ -527,11 +554,13 @@ export default function PackagePrototype() {
       paymentKey.current = crypto.randomUUID();
       setStage(
         eligible && screen.stage
-          ? !view?.guest
-            ? "guest"
-            : screen.stage === "payment" && stop === screen.stop
-              ? "payment"
-              : "stop"
+          ? screen.stage === "studio"
+            ? "studio"
+            : !view?.guest
+              ? "guest"
+              : screen.stage === "payment" && stop === screen.stop
+                ? "payment"
+                : "stop"
           : "",
       );
       scroll.current?.scrollTo({ top: 0 });
@@ -574,6 +603,7 @@ export default function PackagePrototype() {
         (account && !previous.account) ||
         (seatTrip && !previous.seatTrip) ||
         (stage && !previous.stage) ||
+        (previous.stage === "studio" && (stage === "guest" || stage === "stop")) ||
         (stage === "payment" && previous.stage === "stop") ||
         (tab !== previous.tab && !previous.stage));
     restoring.current = false;
@@ -713,6 +743,7 @@ export default function PackagePrototype() {
     />
   );
   const start = async () => {
+    setAgreed(false);
     setFailedDeposit(false);
     if (mine) {
       nav("journey");
@@ -735,7 +766,7 @@ export default function PackagePrototype() {
       return;
     }
     const result = await action({ kind: "refresh" });
-    if (result.ok) setStage(result.view?.guest ? "stop" : "guest");
+    if (result.ok) setStage("studio");
   };
   const pay = async (success: boolean) => {
     if (!t || blocked || (gender !== "male" && gender !== "female")) return;
@@ -758,6 +789,17 @@ export default function PackagePrototype() {
         setBusy(false);
       }
     } else {
+      const draft = readDraft(t.id);
+      if (success && draft.complete) {
+        setBusy(true);
+        try {
+          if (!(await validateAction(draft.config.map((item) => item.id))).ok) throw Error();
+        } catch {
+          setMessage("장식을 확인하지 못했어요. 다시 시도해 주세요.");
+          setBusy(false);
+          return;
+        }
+      }
       const r = await action({
         kind: "deposit",
         trip: t.id,
@@ -767,8 +809,22 @@ export default function PackagePrototype() {
       });
       setFailedDeposit(r.ok && !success);
       if (r.ok && success) {
-        setStage("");
+        const entry = sleighEntry(r.view, t.id);
         nav("journey");
+        if (entry && draft.complete) {
+          try {
+            const key = submissionKey(t.id, entry.id);
+            await submission(key, draft.config);
+            const channel = new BroadcastChannel(key);
+            channel.postMessage("saved");
+            channel.close();
+            setSubmitted((old) => [...old, entry.id]);
+          } catch {
+            setMessage("보증금 결제는 완료됐어요. 내 여정에서 썰매를 다시 제출해 주세요.");
+            return;
+          }
+        }
+        saveDraft(t.id, []);
       } else paymentKey.current = crypto.randomUUID();
     }
   };
@@ -868,6 +924,33 @@ export default function PackagePrototype() {
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (t && stage === "studio" && !mine && canJoin) {
+    const proceed = () => setStage(data?.guest ? "stop" : "guest");
+    return (
+      <main
+        data-testid="phone-frame"
+        className="mx-auto h-dvh max-w-app overflow-y-auto bg-background pb-safe-bottom"
+      >
+        <Studio
+          key={t.id}
+          remote={false}
+          disabled={busy}
+          draft={{
+            trip: t.id,
+            back: () => history.back(),
+            skip: () => {
+              saveDraft(t.id, readDraft(t.id).config);
+              proceed();
+            },
+          }}
+          onHang={(config) => {
+            saveDraft(t.id, config, true);
+            proceed();
+          }}
+        />
+      </main>
+    );
+  }
   return (
     <div className="flex min-h-dvh justify-center bg-muted">
       <div
@@ -1419,6 +1502,10 @@ export default function PackagePrototype() {
                               </a>
                             </Button>
                           )}
+                          {e.seat && <RudolphRide matched variant="flight" />}
+                          {e.state === "EXCLUDED" && (
+                            <RudolphRide matched={false} variant="flight" />
+                          )}
                         </div>
                         <div className="my-4 border-y py-4">
                           <p className="flex justify-between text-sm font-semibold">
@@ -1572,6 +1659,7 @@ export default function PackagePrototype() {
           <div className="shrink-0 border-t border-stroke-subtle bg-surface px-section py-3">
             <MobileBottomSheet
               container={frame}
+              back={stage === "stop" || stage === "payment" ? () => history.back() : undefined}
               open={!!stage}
               onOpenChange={(open) => {
                 if (!open) setStage("");
@@ -1580,7 +1668,7 @@ export default function PackagePrototype() {
                 stage === "guest"
                   ? "비회원 로그인"
                   : stage === "stop"
-                    ? "어디서 탑승할까요?"
+                    ? "신청하기"
                     : "본인 한 자리 신청"
               }
               description={
@@ -1605,8 +1693,8 @@ export default function PackagePrototype() {
               footer={
                 stage !== "guest" && (
                   <Button
-                    disabled={busy || !!blocked || (stage === "payment" && !stop)}
-                    className="h-12 w-full text-base font-semibold"
+                    disabled={busy || !!blocked || !stop || (stage === "stop" && !agreed)}
+                    size="cta"
                     onClick={() => {
                       if (stage === "stop") {
                         if (!stop) setMessage("탑승 거점을 골라 주세요.");
@@ -1621,7 +1709,7 @@ export default function PackagePrototype() {
                       ? failedDeposit
                         ? "보증금 결제 다시 시도"
                         : "보증금 10,000원 결제 체험"
-                      : "다음"}
+                      : "보증금 결제하기"}
                   </Button>
                 )
               }
@@ -1630,10 +1718,20 @@ export default function PackagePrototype() {
                 guestForm
               ) : stage === "stop" ? (
                 <>
-                  <h2 tabIndex={-1} ref={stageTitle} className="mb-4 font-bold">
-                    {t.title}
+                  <h2
+                    tabIndex={-1}
+                    ref={stageTitle}
+                    className="text-xl font-bold text-primary outline-none"
+                  >
+                    {t.title}에 함께 가요
                   </h2>
-                  <JourneySchedule trip={t} stop={stop || "거점 선택"} />
+                  <p className="mt-1 text-sm text-olive">
+                    {departureDate(t.outbound)} / 서울 출발 / 본인 1명
+                  </p>
+                  <h3 className="mt-3 font-bold">어디에서 탈까요?</h3>
+                  <p className="mt-2 text-caption text-olive">
+                    확정 위치와 시각은 배차 후 알려 드려요.
+                  </p>
                   {blocked && (
                     <p role="alert" className="mt-4 text-sm text-destructive">
                       {blocked}
@@ -1642,18 +1740,16 @@ export default function PackagePrototype() {
                       </Button>
                     </p>
                   )}
-                  <button className="mt-3 min-h-11 text-sm underline" onClick={() => setStage("")}>
-                    이전
-                  </button>
-                  <div className="mt-4">
+                  <div className="mt-2 space-y-2">
                     {t.stops.map((point) => (
                       <label
                         key={point}
-                        className="flex min-h-12 items-center gap-3 border-b text-sm"
+                        className="flex min-h-11 items-center gap-3 rounded-xl border bg-card px-4 text-sm has-checked:border-olive has-checked:shadow-xs"
                       >
                         <input
                           type="radio"
                           name="pickup"
+                          className="size-4 accent-olive"
                           value={point}
                           checked={stop === point}
                           onChange={() => setStop(point)}
@@ -1662,10 +1758,44 @@ export default function PackagePrototype() {
                       </label>
                     ))}
                   </div>
-                  <p className="mt-4 text-caption text-content-subtle">
-                    고른 곳은 희망 거점이에요. 배차 후 확정 위치와 시각을 알려 드려요. 거점 변경 시
-                    먼저 동의를 구해요.
-                  </p>
+                  <h3 className="mt-3 font-bold">결제</h3>
+                  <dl className="divide-y text-sm text-olive">
+                    <div className="flex justify-between py-2">
+                      <dt>보증금 (지금)</dt>
+                      <dd>{money(DEPOSIT)}</dd>
+                    </div>
+                    <div className="flex justify-between py-2">
+                      <dt>잔금 (배차 후)</dt>
+                      <dd>{money(t.price - DEPOSIT)}</dd>
+                    </div>
+                  </dl>
+                  <div className="rounded-2xl bg-secondary p-4 text-sm">
+                    <strong>결제 전에 확인해 주세요</strong>
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-caption">
+                      <li>왕복 {money(t.price)}에 보증금이 포함돼요.</li>
+                      <li>
+                        가는 편 {when(t.outbound, t.time)}
+                        <br />
+                        오는 편 {when(t.inbound, t.returnTime)}
+                      </li>
+                      <li>보증금 결제 순으로 참여가 확정돼요. 실제 청구는 없어요.</li>
+                      <li>
+                        {readDraft(t.id).complete
+                          ? "결제하면 썰매가 제출돼 수정할 수 없어요."
+                          : "잔금을 내기 전 내 여정에서 썰매를 제출해 주세요."}
+                      </li>
+                      <li>거점 변경 시 동의를 구해요. 배차 실패 시 전액 환불을 요청해요.</li>
+                    </ul>
+                  </div>
+                  <label className="mt-2 flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-olive"
+                      checked={agreed}
+                      onChange={(e) => setAgreed(e.target.checked)}
+                    />
+                    위 내용을 확인했어요
+                  </label>
                 </>
               ) : (
                 <>
@@ -1688,6 +1818,8 @@ export default function PackagePrototype() {
                     </div>
                   </dl>
                   <p className="text-caption leading-relaxed text-content-subtle">
+                    {readDraft(t.id).complete &&
+                      "결제 성공 시 썰매가 제출되며 이후 수정할 수 없어요. "}
                     보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>
                   {transport === "fixture" && (
@@ -1699,9 +1831,6 @@ export default function PackagePrototype() {
                       결제 실패 체험
                     </button>
                   )}
-                  <button className="mt-4 ml-4 text-sm underline" onClick={() => setStage("stop")}>
-                    이전
-                  </button>
                 </>
               )}
               {message && (
