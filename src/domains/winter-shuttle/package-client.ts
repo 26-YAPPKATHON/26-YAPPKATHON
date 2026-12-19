@@ -19,7 +19,8 @@ const randomUUID = () => crypto.randomUUID();
 const KEY = "snowbound-policy-fixture-v3";
 type Disk = { state: PackageState; session: { user?: string; operator?: boolean } };
 export type PackageCommand =
-  | { kind: "refresh" | "logout" | "operator" | "reset" }
+  | { kind: "refresh"; readOnly?: boolean }
+  | { kind: "logout" | "operator" | "reset" }
   | { kind: "login"; birthYear: number }
   | { kind: "experience"; trip: string; step: "fill" | "dispatch" }
   | { kind: "onboard"; preference: Preference }
@@ -103,6 +104,12 @@ export async function packageAction(command: PackageCommand) {
     }
     disk.state.now = Math.max(disk.state.now, Date.now());
     expire(disk.state);
+    if (command.kind === "refresh" && command.readOnly)
+      return {
+        ok: true,
+        message: "",
+        view: view(disk.state, disk.session.user, disk.session.operator),
+      };
     const result = (() => {
       const sessionData = disk.session;
       let s = structuredClone(disk.state);
