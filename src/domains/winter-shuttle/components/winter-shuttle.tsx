@@ -1,21 +1,11 @@
 "use client";
 
-import { useSyncExternalStore, useState } from "react";
-import Image from "next/image";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  BusFront,
-  Check,
-  ChevronRight,
-  Compass,
-  MapPin,
-  RotateCcw,
-  Snowflake,
-  Ticket,
-} from "lucide-react";
+import { useSyncExternalStore, useState, useRef } from "react";
+
+import { ArrowLeft, BusFront, ChevronRight, Compass, RotateCcw, Ticket } from "lucide-react";
+import { FilterChips, MobileBottomSheet, MobileCard } from "@/components/mobile/mobile-controls";
 import { Button } from "@/components/ui/button";
-import { BoardingPass, WinterArtwork, StatusBadge } from "./winter-ui";
+import { BoardingPass, FestivalPoster, StatusBadge } from "./winter-ui";
 import { DEMO, FESTIVALS, PHASES, STOPS } from "../constants";
 
 type Booking = { festival: string; stop: string; phase: number; created: boolean };
@@ -53,6 +43,10 @@ function read(raw: string): Booking[] {
   }
 }
 export default function WinterShuttle() {
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const [stopOpen, setStopOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const top = () => scrollRef.current?.scrollTo({ top: 0 });
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const bookings = read(raw);
   const [tab, setTab] = useState("explore");
@@ -82,6 +76,7 @@ export default function WinterShuttle() {
     ]);
     setSelected(null);
     setTab("journey");
+    top();
   };
   const advance = (id: string) =>
     save(
@@ -93,376 +88,334 @@ export default function WinterShuttle() {
     setTab(next);
     setSelected(null);
     setNotice("");
-    window.scrollTo(0, 0);
+    top();
   };
+  const open = (id: string) => {
+    setSelected(id);
+    setStop(STOPS[0]);
+    top();
+  };
+  const eligible = (f: (typeof FESTIVALS)[number]) =>
+    filter === "전체" ||
+    (filter === "모집 중"
+      ? !bookings.some((b) => b.festival === f.id && b.phase === 3)
+      : f.tag === filter);
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 md:px-10">
-        <button
-          onClick={() => navigate("explore")}
-          className="flex items-center gap-2 text-3xl font-extrabold tracking-tight"
-          aria-label="눈길 홈"
+    <div className="flex h-dvh items-center justify-center bg-muted sm:py-4">
+      <div
+        ref={setFrame}
+        data-testid="phone-frame"
+        className="relative flex h-full w-full max-w-md transform flex-col overflow-hidden bg-background sm:rounded-2xl sm:border sm:shadow-lg"
+      >
+        <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
+          {selected ? (
+            <button
+              aria-label="축제 목록"
+              onClick={() => setSelected(null)}
+              className="flex items-center gap-2 text-sm"
+            >
+              <ArrowLeft className="size-5" />
+              축제 상세
+            </button>
+          ) : (
+            <button
+              aria-label="눈길 홈"
+              onClick={() => navigate("explore")}
+              className="flex items-center gap-1.5 text-xl font-bold"
+            >
+              <BusFront className="size-6" />
+              눈길
+            </button>
+          )}
+          <span className="text-xs text-muted-foreground">겨울 셔틀 / DEMO</span>
+        </header>
+        <div
+          ref={scrollRef}
+          data-testid="phone-scroll"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <Snowflake className="size-7 text-primary" />
-          눈길
-        </button>
-        <span className="rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
-          LOCAL DEMO
-        </span>
-      </header>
-      <main className="mx-auto max-w-6xl px-6 md:px-10">
-        <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
-          로컬 데모 / 실제 예약, 결제와 배차는 이루어지지 않습니다.
-        </p>
-        {notice && (
-          <p role="status" className="mb-4 rounded-xl bg-secondary p-4 text-sm">
-            {notice}
+          <p className="bg-muted px-4 py-2 text-xs text-muted-foreground">
+            로컬 시연입니다. 실제 예약, 결제와 배차는 없습니다.
           </p>
-        )}
-        {festival ? (
-          <>
-            <Button variant="ghost" onClick={() => setSelected(null)} className="mb-4">
-              <ArrowLeft />
-              축제 목록
-            </Button>
-            <div className="grid gap-8 md:grid-cols-2">
-              <div className="overflow-hidden rounded-3xl">
-                <Image
-                  src={
-                    festival.id === "snow"
-                      ? "/illustrations/winter-road.webp"
-                      : "/illustrations/winter-village.webp"
-                  }
-                  alt="눈 내리는 숲과 크리스마스 트리를 지나는 노란 셔틀 일러스트"
-                  width={1000}
-                  height={600}
-                  className="h-64 w-full object-cover md:h-full"
-                />
+          {notice && (
+            <p role="status" className="p-4 text-sm">
+              {notice}
+            </p>
+          )}
+          {festival ? (
+            <>
+              <div className="flex justify-center bg-muted py-6">
+                <FestivalPoster festival={festival} className="w-44" />
               </div>
-              <section>
-                <p className="mb-3 text-sm font-semibold text-primary">
-                  {festival.tag} / WINTER 2026
+              <section className="p-4">
+                <StatusBadge phase={bookings.find((b) => b.festival === festival.id)?.phase ?? 0} />
+                <h1 className="mt-3 text-2xl leading-snug font-bold">{festival.title}</h1>
+                <p className="mt-2 text-sm text-muted-foreground">{festival.location}</p>
+                <p className="mt-5 text-2xl font-bold">
+                  {festival.fare.toLocaleString()}원{" "}
+                  <span className="text-sm font-normal text-muted-foreground">왕복 예상 / 1인</span>
                 </p>
-                <h1 className="text-3xl leading-tight font-bold">{festival.title}</h1>
-                <p className="mt-4 leading-relaxed text-muted-foreground">{festival.description}</p>
-                <dl className="my-6 grid grid-cols-2 gap-4 rounded-2xl bg-secondary p-5 text-sm">
-                  <div>
-                    <dt className="text-muted-foreground">여행 날짜</dt>
-                    <dd className="mt-1 font-semibold">{festival.date}</dd>
+                <p className="mt-5 border-t pt-5 text-sm leading-relaxed">{festival.description}</p>
+                <dl className="my-5 space-y-3 border-y py-5 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">운행 날짜</dt>
+                    <dd>{festival.date}</dd>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">예상 왕복 요금</dt>
-                    <dd className="mt-1 font-semibold">{festival.fare.toLocaleString()}원 / 1인</dd>
-                  </div>
-                  <div>
+                  <div className="flex justify-between">
                     <dt className="text-muted-foreground">가는 편 / 돌아오는 편</dt>
-                    <dd className="mt-1 font-semibold">
+                    <dd>
                       {festival.time} / {festival.returnTime}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-muted-foreground">도착지</dt>
-                    <dd className="mt-1 font-semibold">{festival.location}</dd>
-                  </div>
                 </dl>
-                <label htmlFor="stop" className="text-lg font-bold">
-                  어디서 출발할까요?
-                </label>
-                <select
-                  id="stop"
-                  value={stop}
-                  onChange={(e) => setStop(e.target.value)}
-                  className="mt-3 mb-4 w-full rounded-xl border bg-card p-4"
+                <h2 className="mb-3 text-lg font-bold">탑승 정보를 선택해 주세요</h2>
+                <MobileBottomSheet
+                  container={frame}
+                  open={stopOpen}
+                  onOpenChange={setStopOpen}
+                  title="출발지 선택"
+                  description="탑승할 출발지를 선택해 주세요."
+                  trigger={
+                    <Button variant="outline" className="h-12 w-full justify-between">
+                      {stop}
+                      <ChevronRight className="size-4" />
+                    </Button>
+                  }
                 >
                   {STOPS.map((s) => (
-                    <option key={s}>{s}</option>
+                    <Button
+                      key={s}
+                      variant={stop === s ? "secondary" : "ghost"}
+                      className="mb-2 h-12 w-full justify-start"
+                      onClick={() => {
+                        setStop(s);
+                        setStopOpen(false);
+                      }}
+                    >
+                      {s}
+                    </Button>
                   ))}
-                </select>
-                <div className="mb-5 rounded-2xl bg-secondary p-5 text-primary">
-                  <p className="font-semibold">
+                </MobileBottomSheet>
+                <div className="mt-5 rounded-lg bg-secondary p-4">
+                  <p className="text-sm font-semibold">
                     {stop === STOPS[0]
-                      ? `딱 한 명이면 출발에 가까워져요!`
-                      : "이 출발지의 첫 동행이 되어 주세요"}
+                      ? "한 명 더 모이면 모집 기준 충족"
+                      : "이 출발지의 첫 카드를 만들어 보세요"}
                   </p>
                   <p className="mt-2 text-sm text-muted-foreground">
                     {stop === STOPS[0]
-                      ? `${DEMO.seed}/${DEMO.threshold}명 참여 중. 기존 웨이팅 카드에 참여합니다.`
-                      : `새 웨이팅 카드를 만들어요. ${DEMO.threshold}명이 모이면 기사 연결 단계로 이동해요.`}
+                      ? `${DEMO.seed}/${DEMO.threshold}명 참여 중`
+                      : `1명부터 모집을 시작해요. 기준 ${DEMO.threshold}명`}
                   </p>
                 </div>
-                <Button
-                  className="sticky bottom-24 z-10 h-14 w-full rounded-2xl text-base font-bold shadow-lg"
-                  disabled={bookings.some((b) => b.festival === festival.id)}
-                  onClick={join}
-                >
-                  {bookings.some((b) => b.festival === festival.id)
-                    ? "이미 참여한 축제입니다"
-                    : stop === STOPS[0]
-                      ? "기존 카드에 1명 참여하기"
-                      : "새 웨이팅 카드 만들기"}
-                  <ArrowUpRight />
-                </Button>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  참여 비용 0원. 표시된 운임과 일정은 모두 시연용 예시입니다.
+                <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
+                  예상 요금과 일정은 가상 예시입니다. 참여는 무료이며 실제 셔틀이 운행되지 않습니다.
                 </p>
               </section>
-            </div>
-          </>
-        ) : tab === "explore" ? (
-          <>
-            <div className="mt-3 mb-6">
-              <p className="mb-2 text-sm font-medium text-primary">겨울의 설렘, 함께 가는 눈길</p>
-              <h1 className="text-4xl font-extrabold tracking-tight md:text-5xl">
-                어디로 떠날까요?
-              </h1>
-            </div>
-            <div className="mb-6 flex flex-wrap gap-2">
-              {["전체", "크리스마스", "눈꽃 여행", "겨울 마켓"].map((f) => (
-                <Button
-                  key={f}
-                  variant={filter === f ? "default" : "outline"}
-                  className="rounded-full"
-                  onClick={() => setFilter(f)}
-                >
-                  {f === "전체" ? "❄ 전체" : f}
-                </Button>
-              ))}
-            </div>
-            <div className="grid gap-6 md:grid-cols-3">
-              {FESTIVALS.filter((f) => filter === "전체" || f.tag === filter).map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => {
-                    setSelected(f.id);
-                    setStop(STOPS[0]);
-                    window.scrollTo(0, 0);
-                  }}
-                  className="overflow-hidden rounded-2xl bg-card text-left transition-transform hover:-translate-y-1"
-                >
-                  <div className="relative">
-                    <WinterArtwork
-                      mountain={f.id === "snow"}
-                      className="h-60 w-full object-cover md:h-72"
-                    />
-                  </div>
-                  <div className="px-1 py-5">
-                    <p className="mb-2 text-xs text-muted-foreground">
-                      {f.date} / {f.location}
-                    </p>
-                    <StatusBadge phase={bookings.find((b) => b.festival === f.id)?.phase ?? 0} />
-                    <h3 className="mt-2 text-2xl font-extrabold">{f.title}</h3>
-                    <div className="mt-5 flex items-center justify-between">
-                      <p>
-                        <strong>{f.fare.toLocaleString()}원</strong>
-                        <span className="ml-1 text-xs text-muted-foreground">왕복 예상</span>
-                      </p>
-                      <ChevronRight className="size-5" />
-                    </div>
-                    <div className="mt-4 border-t pt-3 text-xs font-semibold text-primary">
-                      {bookings.some((b) => b.festival === f.id)
-                        ? `내 참여 카드 / ${bookings.find((b) => b.festival === f.id)?.phase === 0 ? 1 : DEMO.threshold}명 참여`
-                        : `${DEMO.seed}명 참여 중 / 한 명만 더 모이면 기준 충족`}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="mt-7 mb-2 text-xs font-semibold tracking-widest text-primary">
-              MY WINTER JOURNEY
-            </p>
-            <h1 className="mb-3 text-3xl font-bold">
-              {tab === "tickets" ? "내 탑승권" : "웨이팅 카드"}
-            </h1>
-            <p className="mb-7 text-sm text-muted-foreground">
-              {tab === "tickets"
-                ? "확정된 겨울 여행을 한눈에. 모든 탑승권은 시연용입니다."
-                : "모집부터 탑승까지, 지금 어디쯤 왔는지 확인하세요."}
-            </p>
-            {(tab === "tickets" ? bookings.filter((b) => b.phase === 3) : bookings).length ===
-              0 && (
-              <div className="rounded-3xl border bg-card p-10 text-center">
-                <Ticket className="mx-auto mb-4 size-10 text-primary" />
-                <h2 className="text-xl font-bold">
-                  {tab === "tickets" ? "아직 확정된 탑승권이 없어요" : "첫 겨울 여행을 골라보세요"}
-                </h2>
-                <p className="my-4 text-sm text-muted-foreground">
-                  {tab === "tickets"
-                    ? "내 여정에서 기사 연결과 탑승 확정을 완료해 주세요."
-                    : "축제와 출발지를 고르면 나의 웨이팅 카드가 생겨요."}
-                </p>
-                <Button onClick={() => navigate(tab === "tickets" ? "journey" : "explore")}>
-                  {tab === "tickets" ? "내 여정 보기" : "축제 둘러보기"}
-                </Button>
-              </div>
-            )}
-            <div className="grid items-start gap-6 md:grid-cols-2">
-              {bookings
-                .filter((b) => tab !== "tickets" || b.phase === 3)
-                .map((b) => {
-                  const f = FESTIVALS.find((f) => f.id === b.festival)!;
-                  if (b.phase === 3)
-                    return (
-                      <BoardingPass
-                        key={b.festival}
-                        festival={f}
-                        stop={b.stop}
-                        onView={tab === "tickets" ? undefined : () => navigate("tickets")}
-                      />
-                    );
-                  return (
-                    <article
-                      key={b.festival}
-                      className="overflow-hidden rounded-3xl border bg-card"
+            </>
+          ) : tab === "explore" ? (
+            <>
+              <button
+                onClick={() => open("lights")}
+                className="flex h-28 w-full items-center justify-between bg-secondary px-5 text-left"
+              >
+                <div>
+                  <p className="text-xs font-medium text-primary">눈길 겨울 기획전</p>
+                  <p className="mt-1 text-lg leading-snug font-bold">크리스마스, 함께 떠나요</p>
+                  <p className="mt-1 text-xs text-muted-foreground">왕복 셔틀 29,000원부터</p>
+                </div>
+                <ChevronRight className="size-6 text-primary" />
+              </button>
+              <section className="py-7">
+                <div className="mb-4 flex items-center justify-between px-4">
+                  <h1 className="text-lg font-bold">이번 겨울 추천 셔틀</h1>
+                  <span className="text-xs text-muted-foreground">가상 행사</span>
+                </div>
+                <div className="flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+                  {FESTIVALS.map((f, i) => (
+                    <button
+                      key={f.id}
+                      onClick={() => open(f.id)}
+                      className="w-40 shrink-0 snap-start text-left"
                     >
-                      <WinterArtwork
-                        mountain={f.id === "snow"}
-                        className="h-52 w-full object-cover"
-                      />
-                      <div className="p-6 text-foreground">
-                        <div className="mb-5 flex justify-between text-xs tracking-widest">
-                          <span>
-                            SNOWBOUND / {b.phase === 3 ? "BOARDING PASS" : "WAITING CARD"}
-                          </span>
-                          <Snowflake className="size-5" />
-                        </div>
-                        <h2 className="text-2xl font-bold">{f.title}</h2>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          {f.date} / {f.location}
-                        </p>
+                      <FestivalPoster festival={f} className="w-full" rank={i + 1} />
+                      <p className="mt-2 truncate text-sm font-semibold">{f.title}</p>
+                      <p className="mt-1 text-sm font-bold">
+                        {f.fare.toLocaleString()}원{" "}
+                        <span className="font-normal text-muted-foreground">~</span>
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <section className="border-t-8 border-muted px-4 pt-6">
+                <h2 className="mb-4 text-lg font-bold">이달의 겨울 축제</h2>
+                <div className="mb-5">
+                  <FilterChips
+                    options={["전체", "모집 중", "크리스마스", "눈꽃 여행", "겨울 마켓"]}
+                    value={filter}
+                    onChange={setFilter}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-6">
+                  {FESTIVALS.filter(eligible).map((f) => (
+                    <button key={f.id} onClick={() => open(f.id)} className="min-w-0 text-left">
+                      <FestivalPoster festival={f} className="w-full" />
+                      <p className="mt-2 text-sm leading-snug font-semibold">{f.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{f.date}</p>
+                      <p className="mt-2 text-sm font-bold">
+                        {f.fare.toLocaleString()}원{" "}
+                        <span className="text-xs font-normal text-muted-foreground">왕복 예상</span>
+                      </p>
+                      <div className="mt-2">
+                        <StatusBadge
+                          phase={bookings.find((b) => b.festival === f.id)?.phase ?? 0}
+                        />
                       </div>
-                      <div className="p-6">
-                        <div className="flex items-center justify-between">
-                          <StatusBadge phase={b.phase} />
-                          <span className="text-sm font-bold">
-                            {b.phase === 0 ? 1 : DEMO.threshold}/{DEMO.threshold}명 참여
-                          </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </>
+          ) : (
+            <section className="p-4">
+              <h1 className="mb-2 text-xl font-bold">
+                {tab === "tickets" ? "내 탑승권" : "웨이팅 카드"}
+              </h1>
+              <p className="mb-5 text-sm text-muted-foreground">
+                {tab === "tickets"
+                  ? "확정된 시연 여정을 확인해 주세요."
+                  : "모집부터 탑승 확정까지 확인해 주세요."}
+              </p>
+              {(tab === "tickets" ? bookings.filter((b) => b.phase === 3) : bookings).length ===
+                0 && (
+                <div className="py-14 text-center">
+                  <Ticket className="mx-auto mb-4 size-8 text-muted-foreground" />
+                  <p className="mb-5 text-sm">
+                    {tab === "tickets"
+                      ? "아직 확정된 탑승권이 없어요"
+                      : "첫 겨울 여행을 골라보세요"}
+                  </p>
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate(tab === "tickets" ? "journey" : "explore")}
+                  >
+                    {tab === "tickets" ? "내 여정 보기" : "축제 둘러보기"}
+                  </Button>
+                </div>
+              )}
+              <div className="space-y-5">
+                {bookings
+                  .filter((b) => tab !== "tickets" || b.phase === 3)
+                  .map((b) => {
+                    const f = FESTIVALS.find((f) => f.id === b.festival)!;
+                    if (b.phase === 3)
+                      return (
+                        <BoardingPass
+                          key={b.festival}
+                          festival={f}
+                          stop={b.stop}
+                          onView={tab === "tickets" ? undefined : () => navigate("tickets")}
+                        />
+                      );
+                    return (
+                      <MobileCard key={b.festival} className="p-4">
+                        <div className="flex gap-4">
+                          <FestivalPoster festival={f} className="w-20 shrink-0" />
+                          <div>
+                            <StatusBadge phase={b.phase} />
+                            <h2 className="mt-2 text-base font-bold">{f.title}</h2>
+                            <p className="mt-2 text-xs text-muted-foreground">{f.date}</p>
+                          </div>
                         </div>
-                        <div
-                          role="progressbar"
-                          aria-label="참여 인원"
-                          aria-valuemin={0}
-                          aria-valuemax={DEMO.threshold}
-                          aria-valuenow={b.phase === 0 ? 1 : DEMO.threshold}
-                          className="my-4 h-2 overflow-hidden rounded-full bg-secondary"
-                        >
+                        <p className="mt-5 text-sm">
+                          {b.stop} → {f.location}
+                        </p>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                          {f.time} 출발 / {f.fare.toLocaleString()}원 예상
+                        </p>
+                        <div className="mt-5 rounded-lg bg-secondary p-4">
+                          <div className="flex justify-between text-sm font-semibold">
+                            <span>{PHASES[b.phase]}</span>
+                            <span>
+                              {b.phase === 0 ? 1 : DEMO.threshold}/{DEMO.threshold}명 참여
+                            </span>
+                          </div>
                           <div
-                            className={`h-full rounded-full bg-primary ${b.phase === 0 ? "w-1/8" : "w-full"}`}
-                          />
+                            role="progressbar"
+                            aria-label="참여 인원"
+                            aria-valuemin={0}
+                            aria-valuemax={DEMO.threshold}
+                            aria-valuenow={b.phase === 0 ? 1 : DEMO.threshold}
+                            className="mt-3 h-1.5 overflow-hidden rounded-full bg-border"
+                          >
+                            <div
+                              className={`h-full bg-primary ${b.phase === 0 ? "w-1/8" : "w-full"}`}
+                            />
+                          </div>
                         </div>
-                        <ol className="mb-6 grid grid-cols-4 gap-1">
+                        <ol className="my-5 flex justify-between text-xs">
                           {PHASES.map((p, i) => (
                             <li
                               key={p}
-                              className={`text-xs ${i <= b.phase ? "font-bold text-primary" : "text-muted-foreground"}`}
+                              className={
+                                i <= b.phase
+                                  ? "font-semibold text-primary"
+                                  : "text-muted-foreground"
+                              }
                             >
-                              <span className="mb-2 flex size-6 items-center justify-center rounded-full bg-secondary">
-                                {i < b.phase ? <Check className="size-3" /> : i + 1}
-                              </span>
                               {p}
                             </li>
                           ))}
                         </ol>
-                        <p className="mb-2 flex items-center gap-2 text-sm">
-                          <MapPin className="size-4 text-primary" />
-                          {b.stop}
-                        </p>
-                        <p className="mb-5 text-sm text-muted-foreground">
-                          출발 {f.time} / 귀가 {f.returnTime} / 왕복 {f.fare.toLocaleString()}원
-                          예상
-                        </p>
-                        {b.phase < 3 ? (
-                          <>
-                            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
-                              {b.phase === 0
-                                ? `새 카드가 만들어졌어요. 지금은 1명, ${DEMO.threshold - 1}명의 동행을 기다려요.`
-                                : b.phase === 1
-                                  ? "모집 기준을 충족했어요! 다음 버튼으로 가상 기사 연결을 체험해 보세요."
-                                  : "가상 기사 김눈길 님과 연결됐어요. 25인승 셔틀, 좌석 08A로 확정할 수 있어요."}
-                            </p>
-                            <Button
-                              className="h-12 w-full rounded-xl"
-                              onClick={() => advance(b.festival)}
-                            >
-                              {b.phase === 0
-                                ? "동행 7명 추가하기 (시연)"
-                                : b.phase === 1
-                                  ? "가상 기사 연결하기"
-                                  : "탑승 확정하기 (시연)"}
-                            </Button>
-                          </>
-                        ) : (
-                          <div className="relative mt-7 border-t-2 border-dashed pt-6">
-                            <div className="mb-5 flex justify-between">
-                              <div>
-                                <p className="text-xs text-muted-foreground">좌석 / 출발 시간</p>
-                                <p className="mt-1 text-3xl font-bold">
-                                  08A <span className="text-lg font-medium">/ {f.time}</span>
-                                </p>
-                                <p className="mt-2 text-xs text-muted-foreground">
-                                  가상 기사 김눈길 / 25인승 셔틀
-                                </p>
-                              </div>
-                              <div
-                                className="grid size-20 grid-cols-7 gap-0.5 border-4 border-primary bg-card p-1"
-                                aria-label="실제 인식 불가능한 데모 QR 패턴"
-                              >
-                                {Array.from({ length: 49 }, (_, i) => (
-                                  <span
-                                    key={i}
-                                    className={
-                                      (i * 7 + (i % 3)) % 4 === 0 ? "bg-card" : "bg-primary"
-                                    }
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                            <p className="rounded-lg bg-secondary p-3 text-center text-xs font-semibold text-primary">
-                              DEMO ONLY / 실제 탑승 불가 / QR 인식 불가
-                            </p>
-                            {tab !== "tickets" && (
-                              <Button
-                                variant="outline"
-                                className="mt-4 w-full"
-                                onClick={() => navigate("tickets")}
-                              >
-                                내 탑승권 보기
-                                <Ticket />
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-            </div>
-          </>
+                        <Button className="h-12 w-full" onClick={() => advance(b.festival)}>
+                          {b.phase === 0
+                            ? "동행 7명 추가하기 (시연)"
+                            : b.phase === 1
+                              ? "가상 기사 연결하기"
+                              : "탑승 확정하기 (시연)"}
+                        </Button>
+                      </MobileCard>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
+          <footer className="mt-8 border-t px-4 py-6 text-xs text-muted-foreground">
+            <p>눈길 / 겨울 축제 셔틀 모바일 목업</p>
+            <p className="mt-2">축제와 운행 정보는 모두 가상 예시입니다.</p>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-3"
+              onClick={() => {
+                if (window.confirm("저장한 모든 시연 여정을 지우고 처음부터 시작할까요?")) {
+                  save([]);
+                  navigate("explore");
+                }
+              }}
+            >
+              <RotateCcw />
+              시연 재시작
+            </Button>
+          </footer>
+        </div>
+        {festival && (
+          <div data-testid="participation-cta" className="shrink-0 border-t bg-background p-3">
+            <Button
+              disabled={bookings.some((b) => b.festival === festival.id)}
+              onClick={join}
+              className="h-12 w-full rounded-lg"
+            >
+              {bookings.some((b) => b.festival === festival.id)
+                ? "이미 참여한 축제입니다"
+                : stop === STOPS[0]
+                  ? "기존 카드에 1명 참여하기"
+                  : "새 웨이팅 카드 만들기"}
+            </Button>
+          </div>
         )}
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t py-7 text-xs text-muted-foreground">
-          <span>눈길 © 2026 / 상상으로 떠나는 겨울</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              if (window.confirm("저장한 모든 시연 여정을 지우고 처음부터 시작할까요?")) {
-                save([]);
-                navigate("explore");
-              }
-            }}
-          >
-            <RotateCcw />
-            시연 재시작
-          </Button>
-        </footer>
-      </main>
-      <nav
-        aria-label="주 메뉴"
-        className="fixed right-0 bottom-0 left-0 z-20 border-t bg-background/95 pb-5 backdrop-blur"
-      >
-        <div className="mx-auto grid max-w-lg grid-cols-3">
+        <nav aria-label="주 메뉴" className="grid h-16 shrink-0 grid-cols-3 border-t bg-background">
           {[
             { id: "explore", label: "축제 탐색", Icon: Compass },
             { id: "journey", label: "내 여정", Icon: BusFront },
@@ -472,14 +425,14 @@ export default function WinterShuttle() {
               key={id}
               aria-current={tab === id ? "page" : undefined}
               onClick={() => navigate(id)}
-              className={`flex flex-col items-center gap-1 py-3 text-xs ${tab === id ? "font-bold text-primary" : "text-muted-foreground"}`}
+              className={`flex flex-col items-center justify-center gap-1 text-xs ${tab === id ? "font-semibold text-foreground" : "text-muted-foreground"}`}
             >
               <Icon className="size-5" />
               {label}
             </button>
           ))}
-        </div>
-      </nav>
+        </nav>
+      </div>
     </div>
   );
 }
