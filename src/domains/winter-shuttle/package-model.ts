@@ -2,38 +2,16 @@ import { isGender, recruitment } from "../../lib/recruitment.mjs";
 const randomUUID = () => globalThis.crypto.randomUUID();
 
 export const DEPOSIT = 10000;
-export const INTERESTS = [
-  "사진",
-  "캠핑",
-  "러닝",
-  "요리",
-  "전시",
-  "보드게임",
-  "등산",
-  "산책",
-  "자전거",
-  "스키",
-  "여행",
-  "맛집",
-  "카페",
-  "베이킹",
-  "영화",
-  "독서",
-  "음악",
-  "공연",
-  "게임",
-  "반려동물",
-] as const;
 export type Preference = {
   age: number;
-  interests: string[];
-  ei: "E" | "I" | "";
-  avoid: string[];
+  interests?: string[];
+  ei?: "E" | "I" | "";
+  avoid?: string[];
   mbti?: string;
   gender?: string;
   intro?: string;
 };
-export type Person = { id: string; birthYear?: number; preference?: Preference };
+export type Person = { id: string; guest?: boolean; birthYear?: number; preference?: Preference };
 export type TripState = "OPEN" | "DISPATCH_PENDING" | "CONFIRMED" | "ISSUED" | "CANCELLED";
 export type Trip = {
   media?: {
@@ -168,8 +146,8 @@ export function configurationValid(t: Trip) {
 export function score(a: Preference, b: Preference) {
   const diff = Math.abs(a.age - b.age);
   const avoids = (x: Preference, y: Preference) =>
-    (x.avoid.includes("age5") && Math.abs(x.age - y.age) >= 5) ||
-    (x.avoid.includes(y.ei) && !!y.ei);
+    (x.avoid?.includes("age5") && Math.abs(x.age - y.age) >= 5) ||
+    (!!y.ei && x.avoid?.includes(y.ei));
   if (avoids(a, b) || avoids(b, a)) return -100;
   return (
     [...new Set(a.interests)].filter((i) => new Set(b.interests).has(i)).length * 3 +
@@ -289,7 +267,7 @@ export function depositPayment(
   }
   const t = s.trips.find((t) => t.id === trip),
     p = s.people.find((p) => p.id === user);
-  ensure(t && p?.preference, "로그인과 비공개 온보딩을 먼저 마쳐 주세요.");
+  ensure(t && p?.preference, "비회원 로그인을 먼저 해 주세요.");
   ensure(quantity === 1, "본인 한 자리만 신청할 수 있어요.");
   ensure(
     !s.entries.some((e) => e.trip === trip && e.user === user),

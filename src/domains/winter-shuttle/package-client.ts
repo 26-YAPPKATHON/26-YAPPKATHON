@@ -9,11 +9,9 @@ import {
   depositPayment,
   ensure,
   expire,
-  INTERESTS,
   issue,
   refund,
   type PackageState,
-  type Preference,
 } from "./package-model";
 const randomUUID = () => crypto.randomUUID();
 const KEY = "snowbound-policy-fixture-v3";
@@ -21,9 +19,8 @@ type Disk = { state: PackageState; session: { user?: string; operator?: boolean 
 export type PackageCommand =
   | { kind: "refresh"; readOnly?: boolean }
   | { kind: "logout" | "operator" | "reset" }
-  | { kind: "login"; birthYear: number }
+  | { kind: "login"; age: number; gender: "male" | "female" }
   | { kind: "experience"; trip: string; step: "fill" | "dispatch" }
-  | { kind: "onboard"; preference: Preference }
   | {
       kind: "deposit";
       trip: string;
@@ -31,7 +28,6 @@ export type PackageCommand =
       key: string;
       success: boolean;
       quantity?: number;
-      gender?: string;
     }
   | { kind: "balance"; trip: string; key: string; success: boolean }
   | { kind: "cancel" | "accept-change"; trip: string }
@@ -59,7 +55,8 @@ function view(s: PackageState, user?: string, operator = false) {
   return {
     now: s.now,
     loggedIn: !!person,
-    onboarded: !!person?.preference,
+    user: person?.id,
+    guest: person?.guest,
     preference: person?.preference,
     operator,
     trips: s.trips.map((t) => ({
@@ -86,7 +83,7 @@ function view(s: PackageState, user?: string, operator = false) {
   };
 }
 export type PackageView = ReturnType<typeof view>;
-export async function packageAction(command: PackageCommand) {
+export async function packageAction(command: PackageCommand, expectedUser?: string) {
   if (!navigator.locks)
     return { ok: false, message: "안전한 테스트 저장을 지원하는 브라우저가 필요해요.", view: null };
   return navigator.locks.request(KEY, async () => {
@@ -116,63 +113,29 @@ export async function packageAction(command: PackageCommand) {
       let message = "";
       try {
         ensure(command && typeof command.kind === "string", "요청을 확인해 주세요.");
+        if (command.kind !== "refresh" && expectedUser !== sessionData.user)
+          throw new Error("로그인 상태가 바뀌었어요. 다시 시도해 주세요.");
         if (command.kind === "login") {
-          if (!sessionData.user) {
-            const id = randomUUID();
-            ensure(
-              Number.isInteger(command.birthYear) &&
-                command.birthYear >= 1906 &&
-                command.birthYear <= new Date(s.now).getFullYear(),
-              "출생연도를 확인해 주세요.",
-            );
-            s.people.push({ id, birthYear: command.birthYear });
-            sessionData.user = id;
-          }
-        } else if (command.kind === "logout") delete sessionData.user;
-        else if (command.kind === "operator") {
+          const { age, gender } = command;
+          ensure(Number.isInteger(age) && age >= 1 && age <= 120, "만 나이를 확인해 주세요.");
+          ensure(gender === "male" || gender === "female", "성별을 선택해 주세요.");
+          const existing = s.people.find((p) => p.id === sessionData.user);
+          ensure(!existing?.guest, "이미 로그인했어요.");
+          const person = existing ?? { id: randomUUID() };
+          person.preference = { age, gender };
+          person.guest = true;
+          if (!existing) s.people.push(person);
+          sessionData.user = person.id;
+          delete sessionData.operator;
+        } else if (command.kind === "logout") {
+          delete sessionData.user;
+          delete sessionData.operator;
+        } else if (command.kind === "operator") {
           ensure(process.env.NODE_ENV !== "production", "운영 제어는 로컬에서만 제공해요.");
           sessionData.operator = true;
         } else if (command.kind === "reset") {
           s = packageFixture();
           delete sessionData.user;
-        } else if (command.kind === "onboard") {
-          const p = s.people.find((p) => p.id === sessionData.user),
-            v = command.preference;
-          ensure(p, "테스트 로그인이 필요해요.");
-          ensure(
-            v && Number.isInteger(v.age) && v.age >= 1 && v.age <= 120,
-            "테스트 나이를 확인해 주세요.",
-          );
-          ensure(
-            Array.isArray(v.interests) &&
-              v.interests.length >= 1 &&
-              v.interests.length <= 3 &&
-              v.interests.every((i) => (INTERESTS as readonly string[]).includes(i)),
-            "관심사를 확인해 주세요.",
-          );
-          ensure(
-            ["E", "I"].includes(v.ei) &&
-              Array.isArray(v.avoid) &&
-              v.avoid.every((a) => ["age5", "E", "I"].includes(a)),
-            "선호 응답을 확인해 주세요.",
-          );
-          ensure(
-            v.intro &&
-              v.intro.length >= 5 &&
-              v.intro.length <= 40 &&
-              !/[\n@]|\d{3}[- .]?\d{3,4}[- .]?\d{4}|https?:|instagram|kakao/i.test(v.intro),
-            "소개는 연락처 없이 5~40자로 적어 주세요.",
-          );
-          ensure(["none", "female", "male"].includes(v.gender || ""), "성별 항목을 확인해 주세요.");
-          p.preference = {
-            age: new Date(s.now).getFullYear() - (p.birthYear || 1998),
-            mbti: v.mbti || v.ei,
-            gender: v.gender,
-            intro: v.intro,
-            interests: [...new Set(v.interests)],
-            ei: v.ei,
-            avoid: [...new Set(v.avoid)],
-          };
         } else if (command.kind === "deposit") {
           ensure(
             typeof command.key === "string" &&
@@ -180,6 +143,10 @@ export async function packageAction(command: PackageCommand) {
               command.key.length >= 8 &&
               typeof command.success === "boolean",
             "결제 요청을 확인해 주세요.",
+          );
+          ensure(
+            s.people.some((p) => p.id === sessionData.user && p.guest),
+            "비회원 로그인을 먼저 해 주세요.",
           );
           depositPayment(
             s,
@@ -189,7 +156,6 @@ export async function packageAction(command: PackageCommand) {
             command.key,
             command.success,
             command.quantity ?? 1,
-            command.gender,
           );
           message = command.success
             ? "테스트 보증금 결제가 승인됐어요."
@@ -246,7 +212,7 @@ export async function packageAction(command: PackageCommand) {
               const id = randomUUID();
               s.people.push({
                 id,
-                preference: { gender, age: 28, interests: ["사진", "여행"], ei: "E", avoid: [] },
+                preference: { gender, age: 28 },
               });
               depositPayment(s, id, t.id, t.stops[0], randomUUID(), true);
             }
@@ -273,7 +239,7 @@ export async function packageAction(command: PackageCommand) {
                 const id = randomUUID();
                 s.people.push({
                   id,
-                  preference: { gender, age: 28, interests: ["사진", "여행"], ei: "", avoid: [] },
+                  preference: { gender, age: 28 },
                 });
                 depositPayment(s, id, t.id, t.stops[0], randomUUID(), true);
               }
