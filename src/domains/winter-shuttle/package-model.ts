@@ -49,6 +49,7 @@ export type Trip = {
   status: TripState;
   balanceDeadline?: number;
   pairs: [string, string][];
+  demoOccupied?: string[];
   confirmedStop?: string;
   changedStop?: string;
   reason?: string;

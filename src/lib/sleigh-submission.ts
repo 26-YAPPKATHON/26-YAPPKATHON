@@ -1,4 +1,4 @@
-import { validConfig, type Config } from "./constants";
+import { validConfig, type Config } from "./sleigh-config";
 
 // 체험 브라우저의 동일 신청에 대해 읽기와 최초 추가를 한 트랜잭션에서 처리한다.
 export function submission(key: string, draft?: Config) {
@@ -33,4 +33,8 @@ export function submission(key: string, draft?: Config) {
       tx.oncomplete = () => resolve(value);
     };
   });
+}
+
+export function submissionKey(trip: string, entry: string) {
+  return `sleigh-png-v1:${trip}:${entry}`;
 }

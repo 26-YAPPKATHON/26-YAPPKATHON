@@ -3,7 +3,7 @@ import Link from "next/link";
 import Scene from "./scene";
 
 import { useEffect, useState } from "react";
-import { submission } from "../submission";
+import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { submitSleigh } from "../actions";
 import { type Config } from "../constants";
 
@@ -19,7 +19,7 @@ export default function SavedSleigh({
   remoteSubmission?: (entry: string, draft?: Config) => Promise<Config | null>;
   verify: () => Promise<string | null>;
 }) {
-  const key = `sleigh-png-v1:${trip}:${entry}`;
+  const key = submissionKey(trip, entry);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [saved, setSaved] = useState<Config | null | undefined>();

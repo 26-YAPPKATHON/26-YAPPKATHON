@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
 import { MobileCarousel } from "@/components/mobile/mobile-carousel";
 import { CheckFilter } from "@/components/mobile/line-tabs";
+import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { sleighEntry } from "../sleigh-access";
 import { packageAction, type PackageCommand, type PackageView } from "../package-client";
 import { DEPOSIT, scheduleValid, type Trip } from "../package-model";
@@ -284,12 +285,13 @@ function PersonalTicket({
               />
             ))}
           </div>
-          <p className="mt-3 text-center text-xs break-all text-content-subtle">
-            테스트 참조값 {reference}
-          </p>
           <p className="mt-3 text-caption text-content-subtle">
-            {t.operator}
-            <br />
+            {t.operator && t.operator !== "로컬 테스트 운행 담당" && (
+              <>
+                {t.operator}
+                <br />
+              </>
+            )}
             대화와 도착 후 동행은 각자 선택해요.
           </p>
           <p className="mt-3 text-sm">
@@ -385,6 +387,32 @@ export default function PackagePrototype() {
   useEffect(() => {
     stageTitle.current?.focus();
   }, [stage]);
+
+  const [submitted, setSubmitted] = useState<string[]>([]);
+  useEffect(() => {
+    if (!data || (tab !== "journey" && tab !== "tickets")) return;
+    const entries = data.entries.filter((e) => sleighEntry(data, e.trip)?.id === e.id);
+    let current = true;
+    async function refreshSleighs() {
+      const ids = await Promise.all(
+        entries.map(async (e) =>
+          (await submission(submissionKey(e.trip, e.id)).catch(() => null)) ? e.id : "",
+        ),
+      );
+      if (current) setSubmitted(ids);
+    }
+    const channels = entries.map((e) => new BroadcastChannel(submissionKey(e.trip, e.id)));
+    for (const channel of channels) channel.onmessage = refreshSleighs;
+    void refreshSleighs();
+    window.addEventListener("pageshow", refreshSleighs);
+    window.addEventListener("focus", refreshSleighs);
+    return () => {
+      current = false;
+      channels.forEach((channel) => channel.close());
+      window.removeEventListener("pageshow", refreshSleighs);
+      window.removeEventListener("focus", refreshSleighs);
+    };
+  }, [data, tab]);
 
   const action = async (cmd: PackageCommand) => {
     setBusy(true);
@@ -1223,10 +1251,10 @@ export default function PackagePrototype() {
                         <h2 className="text-lg font-bold">{trip.title}</h2>
                         <div className="mt-4">
                           <JourneySchedule trip={trip} stop={e.stop} />
-                          {tab === "journey" && sleighEntry(data, trip.id)?.id === e.id && (
+                          {sleighEntry(data, trip.id)?.id === e.id && (
                             <Button asChild className="mt-4 h-12 w-full text-base font-semibold">
                               <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
-                                내 썰매 꾸미기
+                                {submitted.includes(e.id) ? "내 썰매 보기" : "내 썰매 꾸미기"}
                               </a>
                             </Button>
                           )}
@@ -1304,7 +1332,11 @@ export default function PackagePrototype() {
                                 {stamp(new Date(trip.balanceDeadline!).toISOString())}까지 잔금 납부
                                 (실제 청구 없음)
                               </p>
-                              {trip.changedStop && !e.changeAccepted ? (
+                              {!LOCAL_UI && !submitted.includes(e.id) ? (
+                                <p className="mt-3 text-sm text-primary">
+                                  내 썰매를 꾸미고 제출하면 잔금을 결제할 수 있어요.
+                                </p>
+                              ) : trip.changedStop && !e.changeAccepted ? (
                                 <div className="mt-3">
                                   <p className="text-sm">
                                     탑승지가 {trip.changedStop}로 변경됐어요.

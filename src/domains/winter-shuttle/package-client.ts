@@ -1,4 +1,5 @@
 "use client";
+import { demoPayment } from "./demo-payment";
 import { vacancies } from "../../lib/recruitment.mjs";
 import { packageFixture } from "./package-fixtures";
 import {
@@ -15,7 +16,11 @@ import {
 } from "./package-model";
 const randomUUID = () => crypto.randomUUID();
 const KEY = "snowbound-policy-fixture-v3";
-type Disk = { state: PackageState; session: { user?: string; operator?: boolean } };
+type Disk = {
+  previous?: PackageState[];
+  state: PackageState;
+  session: { user?: string; operator?: boolean };
+};
 export type PackageCommand =
   | { kind: "refresh"; readOnly?: boolean }
   | { kind: "logout" | "operator" | "reset" }
@@ -66,9 +71,10 @@ function view(s: PackageState, user?: string, operator = false) {
       paid: active(s, t.id).filter((e) => e.balance === "PAID").length,
       occupied:
         t.status === "ISSUED"
-          ? (active(s, t.id)
+          ? (t.demoOccupied ??
+            (active(s, t.id)
               .map((e) => e.seat)
-              .filter(Boolean) as string[])
+              .filter(Boolean) as string[]))
           : [],
     })),
     entries: s.entries
@@ -107,7 +113,7 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
         message: "",
         view: view(disk.state, disk.session.user, disk.session.operator),
       };
-    const result = (() => {
+    const result = await (async () => {
       const sessionData = disk.session;
       let s = structuredClone(disk.state);
       let message = "";
@@ -121,6 +127,11 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
           ensure(gender === "male" || gender === "female", "성별을 선택해 주세요.");
           const existing = s.people.find((p) => p.id === sessionData.user);
           ensure(!existing?.guest, "이미 로그인했어요.");
+          // 로그아웃 후 새 게스트의 가상 모집과 이전 신청을 분리한다.
+          if (process.env.NODE_ENV === "production" && !existing && s.entries.length) {
+            (disk.previous ??= []).push(s);
+            s = packageFixture();
+          }
           const person = existing ?? { id: randomUUID() };
           person.preference = { age, gender };
           person.guest = true;
@@ -168,13 +179,16 @@ export async function packageAction(command: PackageCommand, expectedUser?: stri
               typeof command.success === "boolean",
             "결제 요청을 확인해 주세요.",
           );
-          balancePayment(s, sessionData.user || "", command.trip, command.key, command.success);
-          if (command.success && process.env.NODE_ENV === "production") {
-            const t = s.trips.find((t) => t.id === command.trip)!;
-            for (const e of active(s, t.id))
-              if (e.balance === "DUE") balancePayment(s, e.user, t.id, randomUUID(), true);
-            issue(s, t);
-          }
+          if (process.env.NODE_ENV === "production") {
+            await demoPayment(
+              s,
+              sessionData.user || "",
+              command.trip,
+              command.key,
+              command.success,
+            );
+          } else
+            balancePayment(s, sessionData.user || "", command.trip, command.key, command.success);
           message = command.success
             ? process.env.NODE_ENV === "production"
               ? "잔금 결제 체험을 완료했어요. 내 탑승권에서 시연 좌석을 확인해요."
