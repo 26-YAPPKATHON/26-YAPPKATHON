@@ -90,6 +90,10 @@ try {
         await p.getByText("남 4/5 여 4/5", { exact: true }).first().waitFor();
         await click("보증금 결제 다시 시도");
         await p.getByRole("link", { name: "내 썰매 보기" }).waitFor();
+        if (width === 390 && process.env.CAPTURE_DIR) {
+          await p.waitForTimeout(350);
+          await p.screenshot({ path: process.env.CAPTURE_DIR + "/journey-390.png" });
+        }
         await p.reload();
         await p.getByRole("link", { name: "내 썰매 보기" }).click();
         await p.getByRole("img", { name: /파란 선물 장식 썰매/ }).waitFor();

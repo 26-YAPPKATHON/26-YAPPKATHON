@@ -1,4 +1,6 @@
 "use client";
+import Scene from "@/components/sleigh/scene";
+import type { Config } from "@/lib/sleigh-config";
 import Studio from "@/components/sleigh/sleigh-app";
 import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
@@ -436,18 +438,19 @@ export default function PackagePrototype({
     stageTitle.current?.focus();
   }, [stage]);
 
-  const [submitted, setSubmitted] = useState<string[]>([]);
+  const [submitted, setSubmitted] = useState<Record<string, Config | null>>({});
   useEffect(() => {
     if (!data || (tab !== "journey" && tab !== "tickets")) return;
     const entries = data.entries.filter((e) => sleighEntry(data, e.trip)?.id === e.id);
     let current = true;
     async function refreshSleighs() {
-      const ids = await Promise.all(
-        entries.map(async (e) =>
-          (await submission(submissionKey(e.trip, e.id)).catch(() => null)) ? e.id : "",
+      const saved = await Promise.all(
+        entries.map(
+          async (e) =>
+            [e.id, await submission(submissionKey(e.trip, e.id)).catch(() => null)] as const,
         ),
       );
-      if (current) setSubmitted(ids);
+      if (current) setSubmitted(Object.fromEntries(saved));
     }
     const channels = entries.map((e) => new BroadcastChannel(submissionKey(e.trip, e.id)));
     for (const channel of channels) channel.onmessage = refreshSleighs;
@@ -814,11 +817,11 @@ export default function PackagePrototype({
         if (entry && draft.complete) {
           try {
             const key = submissionKey(t.id, entry.id);
-            await submission(key, draft.config);
+            const saved = await submission(key, draft.config);
             const channel = new BroadcastChannel(key);
             channel.postMessage("saved");
             channel.close();
-            setSubmitted((old) => [...old, entry.id]);
+            setSubmitted((old) => ({ ...old, [entry.id]: saved }));
           } catch {
             setMessage("보증금 결제는 완료됐어요. 내 여정에서 썰매를 다시 제출해 주세요.");
             return;
@@ -1381,8 +1384,14 @@ export default function PackagePrototype({
               {footer}
             </>
           ) : (
-            <section className="p-section">
-              <div className="my-6 flex items-center justify-between">
+            <section className="bg-background px-page pb-6">
+              <div
+                className={
+                  tab === "journey" && data?.entries.length
+                    ? "sr-only"
+                    : "my-6 flex items-center justify-between"
+                }
+              >
                 <h1 className="text-xl font-bold">{tab === "tickets" ? "내 탑승권" : "내 여정"}</h1>
                 {showModes && tab === "tickets" && (
                   <div className="flex rounded-lg bg-muted p-1">
@@ -1486,43 +1495,84 @@ export default function PackagePrototype({
                         />
                       );
                     return (
-                      <article key={e.id} className="py-5">
-                        <h2 className="text-lg font-bold">{trip.title}</h2>
-                        {e.state === "ACTIVE" && (
-                          <p className="mt-3 text-sm" role="status">
-                            {nextStep(trip, e, submitted.includes(e.id))}
-                          </p>
+                      <article key={e.id} className="py-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <h2 className="text-2xl font-bold text-primary">
+                            {e.state !== "ACTIVE"
+                              ? e.state === "EXCLUDED"
+                                ? "남녀 인원 조정 / 미확정"
+                                : "신청 취소"
+                              : trip.status === "OPEN"
+                                ? "모집 대기 중"
+                                : stateLabel[trip.status]}
+                          </h2>
+                          <span className="rounded-full bg-secondary px-3 py-2 text-caption font-bold text-olive">
+                            {e.seat ? "탑승 확정" : e.state === "ACTIVE" ? "본인 1명" : "신청 종료"}
+                          </span>
+                        </div>
+                        <h3 className="mt-3 text-lg font-bold">{trip.title}</h3>
+                        <p className="text-caption text-olive">
+                          {departureDate(trip.outbound)} / {e.seat ? "타는 곳" : "희망 거점"}{" "}
+                          {e.stop}
+                        </p>
+                        {sleighEntry(data, trip.id)?.id === e.id && (
+                          <section className="mt-4 rounded-2xl border bg-card p-3">
+                            <div className="flex items-center justify-between">
+                              <h3 className="font-bold">나의 썰매</h3>
+                              <Button asChild variant="secondary">
+                                <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
+                                  {submitted[e.id] ? "내 썰매 보기" : "내 썰매 꾸미기"}
+                                </a>
+                              </Button>
+                            </div>
+                            {submitted[e.id] && (
+                              <div className="mt-2 flex justify-center rounded-xl bg-secondary">
+                                <div className="w-44">
+                                  <Scene config={submitted[e.id] ?? []} />
+                                </div>
+                              </div>
+                            )}
+                            <p className="mt-2 text-caption text-olive" role="status">
+                              {nextStep(trip, e, Boolean(submitted[e.id]))}
+                            </p>
+                          </section>
                         )}
-                        <div className="mt-4">
-                          <JourneySchedule trip={trip} stop={e.stop} />
-                          {sleighEntry(data, trip.id)?.id === e.id && (
-                            <Button asChild className="mt-4 h-12 w-full text-base font-semibold">
-                              <a href={`/sleigh?trip=${encodeURIComponent(trip.id)}`}>
-                                {submitted.includes(e.id) ? "내 썰매 보기" : "내 썰매 꾸미기"}
-                              </a>
-                            </Button>
+                        <section className="my-4 rounded-2xl border bg-card p-3">
+                          <div className="flex justify-between">
+                            <h3 className="font-bold">신청 현황</h3>
+                            <span className="text-sm text-olive">
+                              {trip.count}/{trip.target}명
+                            </span>
+                          </div>
+                          {trip.counts && (
+                            <div className="mt-3 grid grid-cols-2 gap-2">
+                              {(["male", "female"] as const).map((gender) => (
+                                <div
+                                  key={gender}
+                                  className="rounded-xl bg-secondary p-3 text-caption text-olive"
+                                >
+                                  {gender === "male" ? "남성" : "여성"} 신청
+                                  <p className="text-xl font-bold text-pine">
+                                    {trip.counts?.[gender]}명
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
                           )}
+                          <progress
+                            aria-label="모집 인원"
+                            value={trip.count}
+                            max={trip.target}
+                            className="my-2 h-2 w-full progress-count"
+                          />
+                          <p className="text-sm text-olive">{recruitmentLabel(trip)}</p>
+                        </section>
+                        <div className="my-4">
+                          <JourneySchedule trip={trip} stop={e.stop} />
                           {e.seat && <RudolphRide matched variant="flight" />}
                           {e.state === "EXCLUDED" && (
                             <RudolphRide matched={false} variant="flight" />
                           )}
-                        </div>
-                        <div className="my-4 border-y py-4">
-                          <p className="flex justify-between text-sm font-semibold">
-                            <span>
-                              {e.state !== "ACTIVE"
-                                ? e.state === "EXCLUDED"
-                                  ? "남녀 인원 조정 / 미확정"
-                                  : "신청 취소"
-                                : stateLabel[trip.status]}
-                            </span>
-                            <span>{recruitmentLabel(trip)}</span>
-                          </p>
-                          <progress
-                            value={trip.count}
-                            max={trip.target}
-                            className="mt-3 h-1.5 w-full progress-count"
-                          />
                         </div>
                         <p className="text-sm">
                           고정 왕복 요금 {money(trip.price)}
@@ -1580,7 +1630,7 @@ export default function PackagePrototype({
                                 {stamp(new Date(trip.balanceDeadline!).toISOString())}까지 잔금 납부
                                 (실제 청구 없음)
                               </p>
-                              {!LOCAL_UI && !submitted.includes(e.id) ? (
+                              {!LOCAL_UI && !submitted[e.id] ? (
                                 <p className="mt-3 text-sm text-primary">
                                   내 썰매를 꾸미고 제출하면 잔금을 결제할 수 있어요.
                                 </p>
