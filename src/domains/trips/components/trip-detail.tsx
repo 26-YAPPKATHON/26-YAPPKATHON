@@ -19,7 +19,7 @@ const fromDay = (day: string) => {
 const dayWithWeekday = (date: Date, timeZone: string) => {
   const parts = new Intl.DateTimeFormat("ko-KR", {
     timeZone,
-    month: "long",
+    month: "numeric",
     day: "numeric",
     weekday: "short",
   }).formatToParts(date);
@@ -38,6 +38,15 @@ const formatTime = (iso: string) =>
     minute: "2-digit",
     hourCycle: "h23",
   }).format(new Date(iso));
+
+/** 버스 시각. 밤 버스처럼 방문일과 날짜가 다르면 "12월 31일 (목) 23:30"으로 날짜도 보여 준다. */
+const formatBusTime = (iso: string, visitDate: string | null) => {
+  const date = new Date(iso);
+  const day = dayWithWeekday(date, "Asia/Seoul");
+  return visitDate && formatVisitDate(visitDate) === day
+    ? formatTime(iso)
+    : `${day} ${formatTime(iso)}`;
+};
 
 /** "12.24 ~ 12.27". 해가 바뀌면 연도를 붙인다. */
 const formatPeriod = (start: string, end: string) => {
@@ -105,8 +114,13 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
         <InfoList className="border-b">
           <InfoRow label="축제 기간">{formatPeriod(festival.startDate, festival.endDate)}</InfoRow>
           <InfoRow label="버스 출발 시각">
-            {outbound.departAt ? formatTime(outbound.departAt) : "배차 후 확정"}
+            {outbound.departAt ? formatBusTime(outbound.departAt, trip.visitDate) : "배차 후 확정"}
           </InfoRow>
+          {trip.returnDepartAt && (
+            <InfoRow label="돌아오는 버스">
+              {formatBusTime(trip.returnDepartAt, trip.visitDate)} 축제장 출발
+            </InfoRow>
+          )}
           <InfoRow label="탑승 거점">{boardingLabel(trip)}</InfoRow>
           <InfoRow label="예상 비용 · 보증금">
             {trip.fare !== null ? won(trip.fare) : pending("비용 미정")}
@@ -117,8 +131,7 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
             {trip.deadlineAt ? deadline(trip.deadlineAt) : pending("기한 미정")}
           </InfoRow>
           <InfoRow label="참여 조건">
-            성별 무관 ·{" "}
-            {trip.ageRange ? `만 ${trip.ageRange.min}~${trip.ageRange.max}세` : "연령 미정"}
+            성별 무관 · 만 {trip.ageRange.min}~{trip.ageRange.max}세
           </InfoRow>
         </InfoList>
         <a

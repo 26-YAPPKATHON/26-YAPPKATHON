@@ -118,7 +118,7 @@ export default function DesignSystemPage() {
         <Section title="배지">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="status">모집 중 14/16명</Badge>
-            <Badge variant="pending">보증금 미정</Badge>
+            <Badge variant="pending">기한 미정</Badge>
             <Badge variant="olive">탑승 후보</Badge>
             <Badge variant="secondary">예외 상황</Badge>
             <Badge variant="outline">나의 여행</Badge>
@@ -187,10 +187,8 @@ export default function DesignSystemPage() {
 
         <Section title="정보 목록">
           <InfoList>
-            <InfoRow label="버스 출발 시각">배차 후 확정</InfoRow>
-            <InfoRow label="예상 비용 · 보증금">
-              40,000원 · <Badge variant="pending">보증금 미정</Badge>
-            </InfoRow>
+            <InfoRow label="버스 출발 시각">07:30</InfoRow>
+            <InfoRow label="예상 비용 · 보증금">40,000원 · 보증금 10,000원</InfoRow>
             <InfoRow label="참여 조건">성별 무관 · 만 20~39세</InfoRow>
           </InfoList>
         </Section>
@@ -209,7 +207,7 @@ export default function DesignSystemPage() {
 
         <Section title="안내">
           <Notice>
-            <strong>돌아오는 버스는 없어요.</strong> 축제장 도착까지만 운행해요.
+            <strong>왕복 여행이에요.</strong> 돌아오는 시각은 신청 전에 확인하세요.
           </Notice>
           <Notice title="결제 전에 확인해 주세요">
             <ul>

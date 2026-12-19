@@ -12,7 +12,7 @@ export const BOARDING_FIXTURES: BoardingPass[] = [
   {
     tripId: "imsil",
     status: "issued",
-    festival: { title: "임실 산타축제", place: null },
+    festival: { title: "임실 산타축제", place: "임실치즈테마파크" },
     date: "2026-12-25",
     departureTime: "07:00",
     vehicleNumber: null,

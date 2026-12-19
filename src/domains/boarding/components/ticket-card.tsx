@@ -124,7 +124,7 @@ export function TicketCard({ pass }: { pass: BoardingPass }) {
           <Row label="출발 시각">
             {pass.departureTime ?? <Pending />}
             <span aria-hidden="true">·</span>
-            {pass.vehicleNumber ?? <Pending />}
+            {pass.vehicleNumber ?? pass.coach}
           </Row>
           <Row label="타는 곳">
             {point ? (

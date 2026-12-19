@@ -24,18 +24,19 @@ export type BoardingMapProps = {
 
 type MarkerEntry = { id: string; name: string; marker: NaverMarker };
 type MapView =
+  | { status: "no-key" }
   | { status: "loading" }
   | { status: "failed" }
   | { status: "ready"; maps: NaverMaps; markers: MarkerEntry[] };
 
-// 키가 없으면 처음부터 대체 화면을 그려 깜빡임을 막는다. NEXT_PUBLIC 값이라 서버와 브라우저가 같다.
+// 키가 없으면 처음부터 목록만 그려 깜빡임을 막는다. NEXT_PUBLIC 값이라 서버와 브라우저가 같다.
 const HAS_KEY = Boolean(process.env.NEXT_PUBLIC_NAVER_MAP_KEY_ID?.trim());
 const SINGLE_POINT_ZOOM = 16;
 
 /**
  * 탑승 거점 지도. 어느 화면에서든 쓴다 (여행 상세, 탑승권 시트, 신청 …).
  * 지도는 보조 정보다. 거점 이름, 출구, 네이버 지도 링크는 늘 글자로도 보여 주고,
- * 지도를 쓸 수 없으면(키 없음, 로딩·인증 실패) 같은 자리에 목록만 남긴다.
+ * 키가 없으면 목록만, 로딩·인증에 실패하면 실패 안내와 목록을 같은 자리에 보여 준다.
  */
 export function BoardingMap({
   points,
@@ -44,7 +45,7 @@ export function BoardingMap({
   className,
 }: BoardingMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<MapView>({ status: HAS_KEY ? "loading" : "failed" });
+  const [view, setView] = useState<MapView>({ status: HAS_KEY ? "loading" : "no-key" });
   // 부모가 매번 새 배열을 넘겨도 내용이 같으면 지도를 다시 만들지 않는다.
   const pointsKey = JSON.stringify(
     points.map(({ id, name, lat, lng }) => ({ id, name, lat, lng })),
@@ -125,6 +126,14 @@ export function BoardingMap({
   }, [view, selectedId]);
 
   if (points.length === 0) return null;
+
+  if (view.status === "no-key") {
+    return (
+      <div role="region" aria-label={label} className={className}>
+        <PointList points={points} selectedId={selectedId} />
+      </div>
+    );
+  }
 
   if (view.status === "failed") {
     return (

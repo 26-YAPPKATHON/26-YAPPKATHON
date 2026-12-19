@@ -17,7 +17,7 @@ export function TripBoardingSection({ trip }: { trip: TripDetail }) {
     return (
       <Section
         title="탑승 거점"
-        description="이곳에서 타요. 정확한 위치와 시각은 배차 후 알려드려요."
+        description="이곳에서 타요. 정확한 집결 위치는 배차 후 탑승권에서 알려드려요."
       >
         <BoardingMap points={[confirmed]} selectedId={confirmed.id} />
       </Section>
