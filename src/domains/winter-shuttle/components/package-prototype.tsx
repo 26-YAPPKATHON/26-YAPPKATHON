@@ -915,7 +915,9 @@ export default function PackagePrototype() {
                   <JourneySchedule trip={t} stop={stop || t.stops[0] || "미확인"} />
                 </div>
                 <p className="text-sm">
-                  참여 연령 {t.ageMin}~{t.ageMax}세
+                  {t.ageMin && t.ageMax
+                    ? `참여 연령 ${t.ageMin}~${t.ageMax}세`
+                    : "참여 연령 미확인"}
                 </p>
                 <p className="mt-2 text-sm">
                   {t.target > 0
@@ -1036,7 +1038,10 @@ export default function PackagePrototype() {
                             {t.price ? money(t.price) : "편성 준비 중"}
                           </p>
                           <p className="mt-1 text-xs text-content-subtle">
-                            {when(t.outbound)} / {t.ageMin}~{t.ageMax}세
+                            {when(t.outbound)} /{" "}
+                            {t.ageMin && t.ageMax
+                              ? `${t.ageMin}~${t.ageMax}세`
+                              : "참여 연령 미확인"}
                           </p>
                         </>
                       ),
