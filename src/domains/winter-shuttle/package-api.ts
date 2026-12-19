@@ -22,6 +22,7 @@ export type ApiFestival = {
   fare: number | null;
   ageMin: number;
   ageMax: number;
+  counts?: { limit: number; male: number; female: number } | null;
   joined: number;
   target: number | null;
   capacity: number | null;
@@ -137,7 +138,7 @@ export const packageApi = {
     }),
   loginTest: (birthYear: number) =>
     apiRequest<unknown>("/demo/session", { method: "POST", body: JSON.stringify({ birthYear }) }),
-  apply: (festival: string, stopId: string, key: string) =>
+  apply: (festival: string, stopId: string, key: string, gender: string) =>
     apiRequest<{
       applicationId: string;
       status: string;
@@ -146,7 +147,7 @@ export const packageApi = {
     }>(`/festivals/${id(festival)}/applications`, {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: JSON.stringify({ stopId }),
+      body: JSON.stringify({ stopId, gender }),
     }),
   applications: () => apiRequest<{ applications: ApiApplication[] }>("/me/applications"),
   cancel: (application: string) =>
@@ -186,6 +187,9 @@ export function canApplyLive(f: ApiFestival) {
     f.capacity <= 28 &&
     f.capacity % 2 === 0 &&
     f.joined < f.target &&
+    !!f.counts &&
+    f.counts.limit * 2 === f.target &&
+    f.counts.male + f.counts.female === f.joined &&
     Number.isFinite(start) &&
     end > start &&
     !!f.stops?.length

@@ -1,3 +1,4 @@
+import { isGender, recruitment } from "../../lib/recruitment.mjs";
 const randomUUID = () => globalThis.crypto.randomUUID();
 
 export const DEPOSIT = 10000;
@@ -77,6 +78,7 @@ export type Trip = {
   operator: string;
 };
 export type Participation = {
+  gender?: string;
   id: string;
   trip: string;
   user: string;
@@ -119,6 +121,15 @@ export const physicalPairs = (): [string, string][] =>
         [`${String(row + 1).padStart(2, "0")}C`, `${String(row + 1).padStart(2, "0")}D`],
       ] as [string, string][],
   ).flat();
+export function tripCounts(s: PackageState, t: Trip) {
+  const rows = active(s, t.id);
+  return recruitment(
+    t.target,
+    t.capacity,
+    rows.length,
+    rows.map((e) => e.gender),
+  );
+}
 export const active = (s: PackageState, id: string) =>
   s.entries.filter((e) => e.trip === id && e.state === "ACTIVE");
 export function ensure(ok: unknown, text: string): asserts ok {
@@ -266,6 +277,7 @@ export function depositPayment(
   key: string,
   success: boolean,
   quantity = 1,
+  selectedGender?: string,
 ) {
   const prior = s.payments.find((p) => p.key === key);
   if (prior) {
@@ -299,6 +311,11 @@ export function depositPayment(
   );
   ensure(t.stops.includes(stop), "편성된 탑승 거점을 골라 주세요.");
   ensure(active(s, trip).length < t.target, "목표 인원이 모두 모였어요.");
+  const gender = isGender(p.preference.gender) ? p.preference.gender : selectedGender;
+  ensure(gender === "male" || gender === "female", "본인 성별을 선택해 주세요.");
+  const counts = tripCounts(s, t);
+  ensure(counts, "성별 모집 현황을 확인 중이에요.");
+  ensure(counts[gender] < counts.limit, "해당 성별 모집이 마감됐어요.");
   s.payments.push({
     key,
     user,
@@ -309,11 +326,13 @@ export function depositPayment(
     seq: ++s.sequence,
   });
   if (!success) return;
+  p.preference.gender = gender;
   s.entries.push({
     id: randomUUID(),
     trip,
     user,
     stop,
+    gender,
     order: s.sequence,
     deposit: "PAID",
     balance: "DUE",

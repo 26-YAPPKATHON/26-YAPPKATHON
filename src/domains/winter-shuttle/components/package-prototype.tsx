@@ -23,10 +23,30 @@ import { TicketPreview } from "./ticket-preview";
 const LOCAL_UI = process.env.NODE_ENV !== "production";
 type DisplayTrip = Trip & {
   availability?: ApiFestival["status"];
+  counts?: ApiFestival["counts"];
   count: number;
   paid: number;
   occupied: string[];
 };
+function recruitmentLabel(t: DisplayTrip) {
+  if (!t.target || t.availability === "unavailable") return "편성 준비 중";
+  if (t.status === "CANCELLED") return tripStatus(t);
+  return countLabel(t.counts);
+}
+function countLabel(c: ApiFestival["counts"]) {
+  if (!c) return "성별 인원 미확인";
+  const label = (n: number) => (n === c.limit ? "마감" : n + "/" + c.limit);
+  return "남 " + label(c.male) + "　여 " + label(c.female);
+}
+const departureDate = (day: string) =>
+  day
+    ? new Intl.DateTimeFormat("ko-KR", {
+        month: "long",
+        day: "numeric",
+        weekday: "short",
+        timeZone: "Asia/Seoul",
+      }).format(new Date(day))
+    : "일정 미확인";
 const money = (n: number) => `${n.toLocaleString()}원`;
 const when = (day: string, time = "") =>
   day ? `${day.replaceAll("-", ".")} ${time}`.trim() : "편성 확인 중";
@@ -80,7 +100,7 @@ function fromApi(f: ApiFestival): DisplayTrip {
     image: festivalMedia(f.title)?.image || f.imageUrl || "/illustrations/winter-clay.webp",
     media: festivalMedia(f.title),
     imageKind: festivalMedia(f.title) ? "photo" : "illustration",
-    imageAlt: readableTitle(f.title),
+    imageAlt: festivalMedia(f.title)?.caption ?? readableTitle(f.title),
     source: f.source?.startsWith("http") ? f.source : "",
     credit: f.source || "",
     period: "행사 기간은 공식 안내에서 확인",
@@ -110,6 +130,7 @@ function fromApi(f: ApiFestival): DisplayTrip {
     pairs: [],
     replacement: false,
     operator: "운영 담당 확인 중",
+    counts: f.counts,
     count: f.joined,
     paid: 0,
     occupied: [],
@@ -344,7 +365,8 @@ export default function PackagePrototype() {
     [onlyOpen, setOnlyOpen] = useState(false);
   const [stage, setStage] = useState(""),
     [stop, setStop] = useState(""),
-    [birthYear, setBirthYear] = useState("1998");
+    [choice, setChoice] = useState(""),
+    [apiGender, setApiGender] = useState("");
   const [preference, setPreference] = useState<Preference>({
     age: 28,
     interests: [],
@@ -354,6 +376,7 @@ export default function PackagePrototype() {
     intro: "",
   });
   const [preview, setPreview] = useState<boolean | null>(null),
+    [showModes, setShowModes] = useState(false),
     [operator, setOperator] = useState(false),
     [landing, setLanding] = useState(false);
   const [transport, setTransport] = useState<"fixture" | "api">("fixture"),
@@ -379,7 +402,10 @@ export default function PackagePrototype() {
       if (alive) {
         setData(r.view);
         setMessage(r.message);
-        if (sessionStorage.getItem("noel-transport") === "api") {
+        const panel = new URLSearchParams(location.search).get("panel");
+        const modes = panel === "preview" || (LOCAL_UI && panel === "operator");
+        setShowModes(modes);
+        if (modes && sessionStorage.getItem("noel-transport") === "api") {
           setTransport("api");
           packageApi
             .list()
@@ -422,7 +448,7 @@ export default function PackagePrototype() {
     if (e instanceof PackageApiError) {
       setMessage(e.message);
       setFields(e.fields);
-      if (e.code === "UNAUTHORIZED") setStage("login");
+      if (e.code === "UNAUTHORIZED") setStage("");
       if (e.code === "ONBOARDING_REQUIRED") setStage("taste");
       if (e.code === "ALREADY_APPLIED" || e.code === "FORBIDDEN") {
         setStage("");
@@ -516,7 +542,13 @@ export default function PackagePrototype() {
       }
     } else setStop(trips.find((t) => t.id === id)?.stops[0] || "");
   };
+  const savedGender = transport === "fixture" ? data?.preference?.gender : apiGender;
+  const hasGender = savedGender === "male" || savedGender === "female";
+  const gender = hasGender ? savedGender : choice;
+  const available =
+    !!t?.counts && (gender === "male" || gender === "female") && t.counts[gender] < t.counts.limit;
   const start = async () => {
+    setChoice("");
     if (mine) {
       nav("journey");
       return;
@@ -526,36 +558,24 @@ export default function PackagePrototype() {
     paymentKey.current = crypto.randomUUID();
     if (transport === "api") {
       try {
-        const p = await packageApi.profile();
+        const p = await packageApi.profile().catch(async (e) => {
+          if (!LOCAL_UI || !(e instanceof PackageApiError) || e.code !== "UNAUTHORIZED") throw e;
+          await packageApi.loginTest(1998);
+          return packageApi.profile();
+        });
+        setApiGender(p.profile?.gender || "");
         setStage(p.profile ? "stop" : "taste");
       } catch (e) {
         error(e);
       }
     } else {
-      const r = await action({ kind: "refresh" });
+      const r = await action({ kind: "login", birthYear: 1998 });
       const latest = r.view?.trips.find((p) => p.id === selected);
       if (latest?.status !== "OPEN" && !latest?.replacement) {
         setMessage("모집 상태가 변경됐어요. 다시 확인해 주세요.");
         return;
       }
-      setStage(!r.view?.loggedIn ? "login" : !r.view.onboarded ? "taste" : "stop");
-    }
-  };
-  const login = async () => {
-    if (transport === "api") {
-      setBusy(true);
-      try {
-        await packageApi.loginTest(+birthYear);
-        const p = await packageApi.profile();
-        setStage(p.profile ? "stop" : "taste");
-      } catch (e) {
-        error(e);
-      } finally {
-        setBusy(false);
-      }
-    } else {
-      const r = await action({ kind: "login", birthYear: +birthYear });
-      if (r.ok) setStage(r.view?.onboarded ? "stop" : "taste");
+      setStage(!r.view?.onboarded ? "taste" : "stop");
     }
   };
   const submitProfile = async () => {
@@ -576,6 +596,7 @@ export default function PackagePrototype() {
             : ["any"],
           intro: preference.intro || "",
         });
+        setApiGender(preference.gender || "");
         await packageApi.detail(selected!).then(setDetail);
         setStage("stop");
       } catch (e) {
@@ -599,7 +620,7 @@ export default function PackagePrototype() {
       try {
         const point = detail?.stops?.find((s) => s.name === stop);
         if (!point) throw new Error();
-        await packageApi.apply(t.id, point.id, paymentKey.current);
+        await packageApi.apply(t.id, point.id, paymentKey.current, gender);
         setStage("");
         await loadLive();
         nav("journey");
@@ -611,6 +632,7 @@ export default function PackagePrototype() {
     } else {
       const r = await action({
         kind: "deposit",
+        gender,
         trip: t.id,
         stop,
         key: paymentKey.current,
@@ -623,11 +645,13 @@ export default function PackagePrototype() {
     }
   };
   const visible = trips.filter(
-    (t) => (!query || t.title.includes(query)) && (!onlyOpen || t.status === "OPEN"),
+    (t) =>
+      (!query || t.title.includes(query)) && (!onlyOpen || (t.status === "OPEN" && !!t.counts)),
   );
   const canJoin =
     t &&
     ineligible !== t.id &&
+    !!t.counts &&
     (transport === "api"
       ? LOCAL_UI && !!detail && canApplyLive(detail)
       : scheduleValid(t) && t.status === "OPEN" && t.count < t.target);
@@ -657,8 +681,6 @@ export default function PackagePrototype() {
       </p>
       {t?.media && (
         <p className="mt-3 text-xs leading-relaxed text-content-subtle">
-          {t.media.caption}
-          <br />
           사진{" "}
           <a href={t.media.source} target="_blank" rel="noreferrer" className="underline">
             {t.media.author}
@@ -737,35 +759,37 @@ export default function PackagePrototype() {
           data-testid="phone-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"
         >
-          <div className="flex items-center justify-between border-b bg-secondary px-section py-2 text-xs">
-            <span>
-              {transport === "fixture"
-                ? "브라우저 여행 체험 / 실제 예약과 결제 없음"
-                : "로컬 API 테스트 / 실제 예약과 결제 없음"}
-            </span>
-            <button
-              disabled={busy}
-              className="underline"
-              onClick={() => {
-                setTransport(transport === "fixture" ? "api" : "fixture");
-                sessionStorage.setItem(
-                  "noel-transport",
-                  transport === "fixture" ? "api" : "fixture",
-                );
-                setSelected(null);
-                setMessage("");
-                if (transport === "fixture") void loadLive();
-              }}
-            >
-              {LOCAL_UI
-                ? transport === "fixture"
-                  ? "API 연결"
-                  : "UI 테스트"
-                : transport === "fixture"
-                  ? "등록 행사 보기"
-                  : "여행 체험"}
-            </button>
-          </div>
+          {showModes && (
+            <div className="flex items-center justify-between border-b bg-secondary px-section py-2 text-xs">
+              <span>
+                {transport === "fixture"
+                  ? "브라우저 여행 체험 / 실제 예약과 결제 없음"
+                  : "로컬 API 테스트 / 실제 예약과 결제 없음"}
+              </span>
+              <button
+                disabled={busy}
+                className="underline"
+                onClick={() => {
+                  setTransport(transport === "fixture" ? "api" : "fixture");
+                  sessionStorage.setItem(
+                    "noel-transport",
+                    transport === "fixture" ? "api" : "fixture",
+                  );
+                  setSelected(null);
+                  setMessage("");
+                  if (transport === "fixture") void loadLive();
+                }}
+              >
+                {LOCAL_UI
+                  ? transport === "fixture"
+                    ? "API 연결"
+                    : "UI 테스트"
+                  : transport === "fixture"
+                    ? "등록 행사 보기"
+                    : "여행 체험"}
+              </button>
+            </div>
+          )}
           {message && (
             <p role="status" className="border-b px-section py-3 text-sm text-primary">
               {message}
@@ -828,7 +852,7 @@ export default function PackagePrototype() {
                   </select>
                   {t && (
                     <p className="mb-4 text-sm">
-                      {stateLabel[t.status]} / {t.count}/{t.target}명 / 차량 정원 {t.capacity}석
+                      {stateLabel[t.status]} / {recruitmentLabel(t)} / 차량 정원 {t.capacity}석
                     </p>
                   )}
                   <div className="grid gap-3">
@@ -874,7 +898,7 @@ export default function PackagePrototype() {
             <>
               <div
                 data-testid="festival-hero"
-                className="relative aspect-square w-full overflow-hidden bg-secondary"
+                className="relative aspect-3/2 w-full overflow-hidden bg-secondary"
               >
                 {t.imageKind !== "photo" && (
                   <Image
@@ -896,16 +920,9 @@ export default function PackagePrototype() {
                 />
               </div>
               <section className="p-section">
-                {t.media && (
-                  <p className="mb-3 text-caption text-content-subtle">{t.media.caption}</p>
-                )}
                 <h1 className="text-xl font-bold">{t.title}</h1>
-                <p className="mt-2 text-sm text-content-subtle">
-                  {t.period}
-                  <br />
-                  {t.location}
-                </p>
-                <p className="mt-5 text-2xl font-bold">
+                <p className="mt-2 text-label font-semibold text-primary">{recruitmentLabel(t)}</p>
+                <p className="mt-3 text-2xl font-bold">
                   {t.price ? money(t.price) : "요금 편성 확인 중"}
                 </p>
                 <p className="mt-1 text-caption text-content-subtle">
@@ -919,16 +936,22 @@ export default function PackagePrototype() {
                     ? `참여 연령 ${t.ageMin}~${t.ageMax}세`
                     : "참여 연령 미확인"}
                 </p>
-                <p className="mt-2 text-sm">
-                  {t.target > 0
-                    ? `${t.count}/${t.target}명 / 차량 정원 ${t.capacity}석`
-                    : "편성 준비 중"}
+                <p className="mt-2 text-sm text-content-subtle">
+                  {t.counts && `차량 정원 ${t.capacity}석 / `}모집 기한{" "}
+                  {t.deadline ? stamp(new Date(t.deadline).toISOString()) : "미확인"}
                 </p>
-                <p className="mt-2 text-caption leading-relaxed text-content-subtle">
-                  목표 인원 도달 즉시 마감하고 배차를 요청해요. 아직 출발 확정은 아니에요.
-                  <br />
-                  모집 기한 {t.deadline ? stamp(new Date(t.deadline).toISOString()) : "미확인"}
-                </p>
+                {t.counts && (
+                  <p className="mt-2 text-sm">
+                    남녀 정원이 모두 차면 배차를 요청해요. 좌석은 잔금 납부 후 확정돼요.
+                  </p>
+                )}
+                <div className="mt-5 border-t border-stroke-subtle pt-4 text-sm">
+                  <p className="font-semibold">{t.location}</p>
+                  <p className="mt-1 text-content-subtle">{t.period}</p>
+                  {t.media && (
+                    <p className="mt-2 text-caption text-content-subtle">{t.media.caption}</p>
+                  )}
+                </div>
                 <DomainGuide
                   topic="옆자리 정하는 법"
                   container={frame}
@@ -969,6 +992,8 @@ export default function PackagePrototype() {
                                 ? "/illustrations/winter-clay-market.webp"
                                 : "/illustrations/winter-clay.webp"
                           }
+                          loading="eager"
+                          unoptimized
                           width={125}
                           height={100}
                           alt=""
@@ -980,40 +1005,40 @@ export default function PackagePrototype() {
                   }))}
                 />
               )}
-              {!trips.length && (
-                <p role="status" className="px-section py-8 text-sm text-content-subtle">
-                  {(transport === "fixture" && !data) || (transport === "api" && !liveLoaded)
-                    ? "여행을 불러오는 중이에요"
-                    : "편성된 여행이 없어요"}
-                </p>
-              )}
+              {!trips.length &&
+                ((transport === "fixture" && !data) || (transport === "api" && !liveLoaded) ? (
+                  <div role="status" className="h-32 bg-secondary motion-safe:animate-pulse">
+                    <span className="sr-only">여행을 불러오는 중이에요</span>
+                  </div>
+                ) : (
+                  <p role="status" className="px-section py-8 text-sm text-content-subtle">
+                    편성된 여행이 없어요
+                  </p>
+                ))}
               <section className="pt-6">
                 <div className="px-section">
                   <div className="flex items-center justify-between">
                     <h1 className="text-xl font-bold">함께 떠나는 겨울 여행</h1>
                     <CheckFilter checked={onlyOpen} onCheckedChange={setOnlyOpen} label="모집 중" />
                   </div>
-                  <label className="mt-4 block">
+                  <label className="my-4 block">
                     <span className="sr-only">여행 검색</span>
                     <input
                       type="search"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="가고 싶은 축제를 찾아보세요"
-                      className="h-11 w-full rounded-lg border bg-surface px-3 text-sm"
+                      className="h-control-medium w-full rounded-lg border border-stroke-subtle bg-surface px-3 text-label"
                     />
                   </label>
-                  <p className="mt-3 text-caption text-content-subtle">
-                    서울 출발 / 본인 1인 신청 / 고정 왕복 요금
-                  </p>
                 </div>
                 {visible.length ? (
                   <MobileCarousel
                     label="함께 가는 여행"
                     peek
-                    items={visible.map((t) => ({
+                    items={visible.map((t, index) => ({
                       id: t.id,
-                      label: `${t.title} 여행`,
+                      label: `${t.title} 여행, ${recruitmentLabel(t)}`,
                       onSelect: () => void open(t.id),
                       content: (
                         <>
@@ -1024,21 +1049,21 @@ export default function PackagePrototype() {
                               fill
                               draggable={false}
                               sizes="220px"
+                              loading={index < 3 ? "eager" : "lazy"}
                               className={
                                 t.imageKind === "photo" ? "object-cover" : "object-contain"
                               }
                             />
                           </div>
                           <p className="mt-3 text-sm font-semibold text-primary">
-                            {t.target > 0 ? `${t.count}/${t.target}명` : "편성 준비 중"}
-                            {t.target > 0 && t.status !== "OPEN" ? ` / ${tripStatus(t)}` : ""}
+                            {recruitmentLabel(t)}
                           </p>
                           <h2 className="mt-1 text-sm font-bold">{t.title}</h2>
                           <p className="mt-2 text-sm font-semibold">
                             {t.price ? money(t.price) : "편성 준비 중"}
                           </p>
-                          <p className="mt-1 text-xs text-content-subtle">
-                            {when(t.outbound)} /{" "}
+                          <p className="mt-1 text-caption text-content-subtle">
+                            {departureDate(t.outbound)}{" "}
                             {t.ageMin && t.ageMax
                               ? `${t.ageMin}~${t.ageMax}세`
                               : "참여 연령 미확인"}
@@ -1047,7 +1072,7 @@ export default function PackagePrototype() {
                       ),
                     }))}
                   />
-                ) : (
+                ) : !trips.length ? null : (
                   <div className="px-section py-10">
                     <h2 className="font-bold">조건에 맞는 여행이 없어요</h2>
                     <p className="mt-2 text-sm text-content-subtle">
@@ -1138,7 +1163,7 @@ export default function PackagePrototype() {
                 <div className="py-8">
                   <p className="font-semibold">아직 신청한 여행이 없어요</p>
                   <p className="mt-3 text-sm text-content-subtle">
-                    여행을 고르고 테스트 보증금 결제를 완료하면 이곳에서 확인해요.
+                    여행을 고르고 보증금 결제를 체험해 보세요.
                   </p>
                   <Button className="mt-5" onClick={() => nav("explore")}>
                     여행 둘러보기
@@ -1176,9 +1201,7 @@ export default function PackagePrototype() {
                                   : "신청 취소"
                                 : stateLabel[trip.status]}
                             </span>
-                            <span>
-                              {trip.count}/{trip.target}명
-                            </span>
+                            <span>{recruitmentLabel(trip)}</span>
                           </p>
                           <progress
                             value={trip.count}
@@ -1189,11 +1212,11 @@ export default function PackagePrototype() {
                         <p className="text-sm">
                           고정 왕복 요금 {money(trip.price)}
                           <br />
-                          보증금 {money(DEPOSIT)} 테스트 납부 완료
+                          보증금 {money(DEPOSIT)} 납부 체험 완료
                           <br />
                           잔금 {money(trip.price - DEPOSIT)}{" "}
                           {e.balance === "PAID"
-                            ? "테스트 납부 완료"
+                            ? "납부 체험 완료"
                             : e.balance === "EXPIRED"
                               ? "기한 경과"
                               : "납부 대기"}
@@ -1240,6 +1263,7 @@ export default function PackagePrototype() {
                             <>
                               <p className="mt-4 text-sm font-semibold">
                                 {stamp(new Date(trip.balanceDeadline!).toISOString())}까지 잔금 납부
+                                (실제 청구 없음)
                               </p>
                               {trip.changedStop && !e.changeAccepted ? (
                                 <div className="mt-3">
@@ -1287,7 +1311,7 @@ export default function PackagePrototype() {
                         )}
                         {e.state === "ACTIVE" && !e.qr && (
                           <p className="mt-4 text-caption text-content-subtle">
-                            배차와 잔금, 최종 명단 및 좌석 확정 전에는 탑승권이 발급되지 않아요.
+                            배차와 잔금 납부 후 좌석이 확정되면 탑승권이 발급돼요.
                           </p>
                         )}
                         {e.seat && (
@@ -1313,7 +1337,7 @@ export default function PackagePrototype() {
           )}
         </div>
         {t && !operator && !landing && (
-          <div className="shrink-0 border-t bg-surface p-3">
+          <div className="shrink-0 border-t border-stroke-subtle bg-surface px-section py-3">
             <MobileBottomSheet
               container={frame}
               open={!!stage}
@@ -1321,22 +1345,30 @@ export default function PackagePrototype() {
                 if (!open) setStage("");
               }}
               title={
-                stage === "login"
-                  ? "여행 체험 시작"
-                  : stage === "taste"
-                    ? "1 / 3 어떤 이야기를 좋아하세요?"
-                    : stage === "talk"
-                      ? "2 / 3 나의 대화 방식"
-                      : stage === "avoid"
-                        ? "3 / 3 편안한 옆자리"
-                        : stage === "stop"
-                          ? "어디서 탑승할까요?"
-                          : "본인 한 자리 신청"
+                stage === "taste"
+                  ? "관심사가 뭐예요?"
+                  : stage === "talk"
+                    ? "어떤 대화가 편하세요?"
+                    : stage === "avoid"
+                      ? "피하고 싶은 조합이 있나요?"
+                      : stage === "stop"
+                        ? "어디서 탑승할까요?"
+                        : "본인 한 자리 신청"
               }
-              description="선택한 왕복 여행으로 돌아와 상태를 다시 확인해요."
+              description={
+                stage === "taste"
+                  ? "1단계 / 3단계"
+                  : stage === "talk"
+                    ? "2단계 / 3단계"
+                    : stage === "avoid"
+                      ? "3단계 / 3단계"
+                      : stage === "stop"
+                        ? "희망 탑승지를 선택해 주세요."
+                        : "결제 체험이며 실제 예약이나 청구는 없어요."
+              }
               trigger={
                 <Button
-                  className="h-12 w-full"
+                  className="h-12 w-full text-base font-semibold"
                   disabled={busy || (!mine && !canJoin)}
                   onClick={(e) => {
                     e.preventDefault();
@@ -1348,11 +1380,14 @@ export default function PackagePrototype() {
               }
               footer={
                 <Button
-                  disabled={busy}
-                  className="h-12 w-full"
+                  disabled={
+                    busy ||
+                    (stage === "taste" && !preference.interests.length) ||
+                    ((stage === "stop" || stage === "payment") && !available)
+                  }
+                  className="h-12 w-full text-base font-semibold"
                   onClick={() => {
-                    if (stage === "login") void login();
-                    else if (stage === "taste") {
+                    if (stage === "taste") {
                       if (preference.interests.length < 1 || preference.interests.length > 3)
                         setFields({ interests: "관심사는 1~3개 골라 주세요." });
                       else setStage("talk");
@@ -1366,41 +1401,30 @@ export default function PackagePrototype() {
                     } else void pay(true);
                   }}
                 >
-                  {stage === "login"
-                    ? "체험 프로필로 계속"
-                    : stage === "avoid"
-                      ? "저장하고 여행으로 돌아가기"
-                      : stage === "payment"
-                        ? "보증금 10,000원 결제 체험"
-                        : "다음"}
+                  {stage === "avoid"
+                    ? "탑승지 선택하기"
+                    : stage === "payment"
+                      ? "보증금 10,000원 결제 체험"
+                      : "다음"}
                 </Button>
               }
             >
-              {stage === "login" ? (
-                <div className="space-y-4">
-                  <p className="text-sm">
-                    실제 로그인 없이 이 브라우저의 예시 프로필로 여행을 체험해요.
-                  </p>
-                  <label className="block text-sm">
-                    예시 출생연도
-                    <input
-                      type="number"
-                      value={birthYear}
-                      onChange={(e) => setBirthYear(e.target.value)}
-                      className="mt-2 h-12 w-full rounded-lg border px-3"
-                    />
-                  </label>
-                </div>
-              ) : stage === "taste" ? (
+              {stage === "taste" ? (
                 <>
                   <p className="mb-4 text-sm text-content-subtle">
-                    1~3개 선택해 주세요. 응답 원문은 다른 참가자에게 공개하지 않아요.
+                    1~3개를 골라 주세요.{" "}
+                    <span aria-live="polite" className="font-semibold text-primary">
+                      {preference.interests.length}개 선택
+                    </span>
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {INTERESTS.map((i) => (
                       <button
                         key={i}
                         aria-pressed={preference.interests.includes(i)}
+                        disabled={
+                          preference.interests.length >= 3 && !preference.interests.includes(i)
+                        }
                         onClick={() =>
                           setPreference((p) => ({
                             ...p,
@@ -1409,7 +1433,7 @@ export default function PackagePrototype() {
                               : [...p.interests, i],
                           }))
                         }
-                        className={`rounded-full border px-3 py-2 text-sm ${preference.interests.includes(i) ? "border-primary bg-secondary font-semibold text-primary" : "text-content-subtle"}`}
+                        className={`min-h-control-medium rounded-full border px-3 py-2 text-sm disabled:text-content-disabled ${preference.interests.includes(i) ? "border-primary bg-secondary font-semibold text-primary" : "text-content-subtle"}`}
                       >
                         {i}
                       </button>
@@ -1452,7 +1476,7 @@ export default function PackagePrototype() {
                       onChange={(e) => setPreference((p) => ({ ...p, gender: e.target.value }))}
                       className="mt-2 h-12 w-full rounded-lg border bg-surface px-3"
                     >
-                      <option value="none">공개하지 않음</option>
+                      <option value="none">신청할 때 선택</option>
                       <option value="female">여성</option>
                       <option value="male">남성</option>
                     </select>
@@ -1513,6 +1537,34 @@ export default function PackagePrototype() {
                 <>
                   <h2 className="mb-4 font-bold">{t.title}</h2>
                   <JourneySchedule trip={t} stop={stop || "거점 선택"} />
+                  <fieldset className="mt-4 text-sm">
+                    <legend className="font-semibold">본인 성별</legend>
+                    {hasGender ? (
+                      <p>
+                        {gender === "male" ? "남성" : "여성"} /{" "}
+                        {available ? "신청 가능" : "모집 마감"}
+                      </p>
+                    ) : (
+                      <div className="flex gap-4">
+                        {(["male", "female"] as const).map((g) => {
+                          const full = !t.counts || t.counts[g] >= t.counts.limit;
+                          return (
+                            <label key={g} className="flex min-h-12 items-center gap-2">
+                              <input
+                                type="radio"
+                                name="gender"
+                                checked={choice === g}
+                                disabled={full}
+                                onChange={() => setChoice(g)}
+                              />
+                              {g === "male" ? "남성" : "여성"}
+                              {full ? " 마감" : ""}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </fieldset>
                   <div className="mt-4">
                     {t.stops.map((point) => (
                       <label
@@ -1554,8 +1606,7 @@ export default function PackagePrototype() {
                     </div>
                   </dl>
                   <p className="text-caption leading-relaxed text-content-subtle">
-                    보증금은 여행비에 포함돼요. 추가 분담금은 없어요. 배차 전에는 출발 미확정이며
-                    좌석과 QR은 발급되지 않아요. 교류와 현지 동행은 선택이에요.
+                    보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>
                   {transport === "fixture" && (
                     <button className="mt-4 text-sm underline" onClick={() => void pay(false)}>
@@ -1577,7 +1628,7 @@ export default function PackagePrototype() {
         )}
         <nav
           aria-label="하단 탐색"
-          className="grid shrink-0 grid-cols-3 border-t bg-surface pb-safe-bottom"
+          className="grid shrink-0 grid-cols-3 border-t border-stroke-subtle bg-surface pb-safe-bottom"
         >
           {[
             ["explore", "여행 탐색", Compass],
@@ -1594,7 +1645,7 @@ export default function PackagePrototype() {
                   nav(String(value));
                 }}
                 aria-current={tab === value ? "page" : undefined}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${tab === value ? "font-semibold text-primary" : "text-content-subtle"}`}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-caption ${tab === value ? "font-semibold text-primary" : "text-content-subtle"}`}
               >
                 <C className="size-5" />
                 {String(label)}
@@ -1686,9 +1737,9 @@ function LiveJourneys({
                 cancelled: "신청 취소",
               }[e.status]
             }{" "}
-            / {e.festival.joined}/{e.festival.target ?? e.festival.capacity}명
+            / {countLabel(e.festival.counts)}
           </p>
-          <p className="mt-3 text-sm">보증금 10,000원 테스트 납부 완료</p>
+          <p className="mt-3 text-sm">보증금 10,000원 납부 체험 완료</p>
           {e.status === "balance_due" && (
             <>
               <p className="mt-3 text-sm">

@@ -1,4 +1,5 @@
 import "server-only";
+import { isGender, recruitment, vacancies } from "@/lib/recruitment.mjs";
 import { productionRead } from "./production";
 import { randomBytes } from "node:crypto";
 import { db } from "@/lib/db";
@@ -7,7 +8,32 @@ import { ApiError, profileInput, type Profile } from "./validation";
 import { match } from "./matching";
 import { errorStatus } from "./constants";
 type Tx = Prisma.TransactionClient;
-type Package = TravelPackage & { festival: Festival };
+const withRiders = {
+  festival: true,
+  applications: {
+    where: { status: { not: "cancelled" } },
+    select: { accountId: true, account: { select: { profile: true } } },
+  },
+} as const;
+type Package = TravelPackage & {
+  festival: Festival;
+  applications: { accountId: string; account: { profile: Prisma.JsonValue } }[];
+};
+function countsFor(p: Package) {
+  return p.scheduleStatus === "confirmed"
+    ? recruitment(
+        p.recruitmentTarget,
+        p.capacity,
+        p.registeredCount,
+        p.applications.map((a) => (a.account.profile as Profile | null)?.gender),
+      )
+    : null;
+}
+async function lockProfile(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM noel_accounts WHERE id=${id}::uuid FOR UPDATE`;
+  const account = await tx.account.findUniqueOrThrow({ where: { id } });
+  return account.profile as Profile | null;
+}
 const loopback = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
 export function localDemo(request: Request) {
   try {
@@ -72,6 +98,7 @@ function card(p: Package, applied = false) {
     ageMin: p.ageMin,
     ageMax: p.ageMax,
     joined: p.registeredCount,
+    counts: countsFor(p),
     target: p.recruitmentTarget,
     capacity: p.capacity,
     status:
@@ -109,7 +136,7 @@ function application(a: Application, p: Package) {
 async function locked<T>(id: string, fn: (tx: Tx, p: Package) => Promise<T>) {
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM festival_travel_packages WHERE id=${id}::uuid FOR UPDATE`;
-    const p = await tx.travelPackage.findUnique({ where: { id }, include: { festival: true } });
+    const p = await tx.travelPackage.findUnique({ where: { id }, include: withRiders });
     if (!p) throw new ApiError("NOT_FOUND");
     return fn(tx, p);
   });
@@ -205,7 +232,17 @@ export async function handle(request: Request, path: string[]): Promise<Response
       if (method === "GET") return json({ profile: user!.profile });
       if (method === "PUT") {
         const profile = profileInput(await body(request));
-        await db.account.update({ where: { id: user!.id }, data: { profile } });
+        await db.$transaction(async (tx) => {
+          const current = await lockProfile(tx, user!.id);
+          if (
+            current?.gender !== profile.gender &&
+            (await tx.application.count({
+              where: { accountId: user!.id, status: { not: "cancelled" } },
+            }))
+          )
+            throw new ApiError("INVALID_STATE");
+          await tx.account.update({ where: { id: user!.id }, data: { profile } });
+        });
         return json({ profile });
       }
     }
@@ -222,18 +259,13 @@ export async function handle(request: Request, path: string[]): Promise<Response
             ...(query ? { festival: { title: { contains: query, mode: "insensitive" } } } : {}),
             ...(region ? { originCity: region } : {}),
           },
-          include: {
-            festival: true,
-            applications: {
-              where: { accountId: user?.id ?? "00000000-0000-0000-0000-000000000000" },
-            },
-          },
+          include: withRiders,
         });
         return json({
           festivals: rows.map((p) =>
             card(
               p,
-              p.applications.some((a) => a.status !== "cancelled"),
+              p.applications.some((a) => a.accountId === user?.id),
             ),
           ),
         });
@@ -241,7 +273,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
       if (path.length === 2) {
         const p = await db.travelPackage.findUnique({
           where: { id: path[1] },
-          include: { festival: true },
+          include: withRiders,
         });
         if (!p) throw new ApiError("NOT_FOUND");
         return json({
@@ -317,14 +349,26 @@ export async function handle(request: Request, path: string[]): Promise<Response
           throw new ApiError("INVALID_INPUT", { stopId: "탑승지를 확인해 주세요" });
         if (!localDemo(request) || process.env.NOEL_TEST_PAYMENT_FAIL === "1")
           throw new ApiError("INVALID_STATE");
+        const profile = await lockProfile(tx, user!.id);
+        if (!profile) throw new ApiError("ONBOARDING_REQUIRED");
+        const gender: unknown = isGender(profile.gender) ? profile.gender : input.gender;
+        if (gender !== "male" && gender !== "female") throw new ApiError("INVALID_INPUT");
+        const counts = countsFor(p);
+        if (!counts) throw new ApiError("INVALID_STATE");
+        if (counts[gender] >= counts.limit) throw new ApiError("FESTIVAL_FULL");
+        if (profile.gender !== gender)
+          await tx.account.update({
+            where: { id: user!.id },
+            data: { profile: { ...profile, gender } },
+          });
         const closes = p.registeredCount + 1 >= p.recruitmentTarget;
-        const updated = await tx.travelPackage.update({
+        await tx.travelPackage.update({
           where: { id: p.id },
           data: {
             registeredCount: { increment: 1 },
             ...(closes ? { recruitmentStatus: "closed" } : {}),
           },
-          include: { festival: true },
+          select: { id: true },
         });
         const a = await tx.application.create({
           data: {
@@ -348,7 +392,9 @@ export async function handle(request: Request, path: string[]): Promise<Response
           applicationId: a.id,
           status: a.status,
           payment: payment(a),
-          festival: card(updated),
+          festival: card(
+            await tx.travelPackage.findUniqueOrThrow({ where: { id: p.id }, include: withRiders }),
+          ),
         };
       });
       return json(result, 201);
@@ -358,7 +404,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
       for (const a of rows) await locked(a.packageId, (tx, p) => reconcile(tx, p));
       const current = await db.application.findMany({
         where: { accountId: user!.id },
-        include: { package: { include: { festival: true } } },
+        include: { package: { include: withRiders } },
       });
       return json({ applications: current.map((a) => application(a, a.package)) });
     }
@@ -393,7 +439,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
                 dispatchStatus: "failed",
                 registeredCount: 0,
               },
-              include: { festival: true },
+              include: withRiders,
             });
             return { festival: card(updated), myStatus: "cancelled" };
           }
@@ -407,12 +453,15 @@ export async function handle(request: Request, path: string[]): Promise<Response
               p.recruitmentDeadline <= new Date()
             )
               throw new ApiError("INVALID_STATE");
+            const slots = vacancies(countsFor(p));
+            if (slots.length !== p.recruitmentTarget - p.registeredCount)
+              throw new ApiError("INVALID_STATE");
             for (let i = p.registeredCount; i < p.recruitmentTarget; i++) {
               const a = await tx.account.create({
                 data: {
                   birthYear: 1990 + (i % 10),
                   profile: {
-                    gender: "none",
+                    gender: slots[i - p.registeredCount],
                     mbti: i % 2 ? "E" : "I",
                     interests: [interestsForDemo(i)],
                     avoid: ["any"],
@@ -432,7 +481,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
             const updated = await tx.travelPackage.update({
               where: { id: p.id },
               data: { registeredCount: p.recruitmentTarget, recruitmentStatus: "closed" },
-              include: { festival: true },
+              include: withRiders,
             });
             await tx.application.updateMany({
               where: { packageId: p.id, status: "recruiting" },
@@ -446,7 +495,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
             const updated = await tx.travelPackage.update({
               where: { id: p.id },
               data: { dispatchStatus: "confirmed", balanceDueAt: due },
-              include: { festival: true },
+              include: withRiders,
             });
             await tx.application.updateMany({
               where: { packageId: p.id, status: "waiting_dispatch" },
@@ -480,7 +529,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
             const updated = await tx.travelPackage.update({
               where: { id: p.id },
               data: { registeredCount: { decrement: 1 } },
-              include: { festival: true },
+              include: withRiders,
             });
             return application(cancelled, updated);
           }

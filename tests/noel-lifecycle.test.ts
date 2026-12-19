@@ -41,7 +41,7 @@ async function setup() {
   const a = await api(
     `festivals/${packages[1]}/applications`,
     "POST",
-    { stopId: "stop-seoul" },
+    { stopId: "stop-seoul", gender: "female" },
     s.cookie,
   );
   return { id: packages[1] as string, cookie: s.cookie!, app: a.data.applicationId as string };
@@ -122,6 +122,7 @@ test("마감 후 일반 신청 차단과 명시적인 로컬 결원 보충", asy
   const others = await db.application.findMany({
     where: {
       packageId: s.id,
+      account: { profile: { path: ["gender"], equals: "male" } },
       accountId: {
         not: (await db.application.findUniqueOrThrow({ where: { id: s.app } })).accountId,
       },
