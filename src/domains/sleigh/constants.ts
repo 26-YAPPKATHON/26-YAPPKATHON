@@ -1,11 +1,6 @@
 import { asset } from "./assets";
 export type Sticker = { id: string; x: number; y: number };
 export type Config = Sticker[];
-export const samples: Config[] = [
-  ["gold-ball", "pinecone"],
-  ["blue-present", "green-bow"],
-  ["gingerbread", "silver-ball"],
-].map((ids) => ids.map((id, i) => ({ id, x: 155 + 90 * i, y: 150 })));
 export function validConfig(v: unknown): v is Config {
   return (
     Array.isArray(v) &&
@@ -29,10 +24,4 @@ export function validConfig(v: unknown): v is Config {
     ) &&
     new Set(v.map((s) => s.id)).size === v.length
   );
-}
-export function common(a: Config, b: Config) {
-  const shared = a.filter((s) => b.some((t) => t.id === s.id)).map((s) => asset(s.id)!.name);
-  return shared.length
-    ? `공통 장식은 ‘${shared.join("’, ‘")}’이에요.`
-    : "서로 다른 장식을 골랐어요.";
 }

@@ -1,21 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { packageAction } from "@/domains/winter-shuttle/package-client";
 import { sleighEntry } from "@/domains/winter-shuttle/sleigh-access";
-import { simulateMatch } from "@/domains/sleigh/actions";
-import Comparison from "@/domains/sleigh/components/comparison";
+import SavedSleigh from "@/domains/sleigh/components/saved-sleigh";
 import { Button } from "@/components/ui/button";
 export default function SleighGate({ trip }: { trip: string }) {
   const [entry, setEntry] = useState<string | null | undefined>(trip ? undefined : null);
-  const previous = useRef<string | null>(null);
   const verify = useCallback(async () => {
     try {
       if (trip && sessionStorage.getItem("noel-transport") !== "api") {
         const result = await packageAction({ kind: "refresh", readOnly: true });
         const id = result.ok ? sleighEntry(result.view, trip)?.id : null;
         if (id) {
-          previous.current = id;
           setEntry(id);
           return id;
         }
@@ -24,11 +21,6 @@ export default function SleighGate({ trip }: { trip: string }) {
       /* Storage unavailable. */
     }
     setEntry(null);
-    if (previous.current && process.env.NODE_ENV === "development" && location.port === "3128") {
-      const revoked = previous.current;
-      previous.current = null;
-      await simulateMatch(trip, revoked, null).catch(() => {});
-    }
     return null;
   }, [trip]);
   useEffect(() => {
@@ -49,7 +41,7 @@ export default function SleighGate({ trip }: { trip: string }) {
       window.removeEventListener("storage", changed);
     };
   }, [verify, trip]);
-  if (entry) return <Comparison key={entry} entry={entry} trip={trip} verify={verify} />;
+  if (entry) return <SavedSleigh key={entry} entry={entry} trip={trip} verify={verify} />;
   return (
     <main className="mx-auto flex min-h-dvh max-w-120 flex-col justify-center bg-surface px-section text-center text-content">
       {entry === undefined ? (
