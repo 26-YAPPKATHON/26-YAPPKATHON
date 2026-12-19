@@ -58,24 +58,27 @@ shadcn 원본(`src/components/ui`)에 시안의 변형을 더했다.
 
 조합 컴포넌트는 `src/components/noel`에 있다. 도메인 데이터를 import하지 않는다.
 
-| 컴포넌트                 | 파일             | 내용                                                     |
-| ------------------------ | ---------------- | -------------------------------------------------------- |
-| `AppFrame`               | `app-shell.tsx`  | 480px 모바일 열                                          |
-| `AppBar`                 | `app-shell.tsx`  | 64px 상단 바. 제목이 없으면 로고, `backHref`로 뒤로 가기 |
-| `BottomActionBar`        | `app-shell.tsx`  | 하단 고정 주요 행동 영역                                 |
-| `BottomNav`              | `app-shell.tsx`  | 하단 탭. 선택은 위쪽 와인색 선                           |
-| `BrandLogo`              | `brand-logo.tsx` | 워드마크 (`/brand/logo.png`)                             |
-| `PageHeading`, `Section` | `content.tsx`    | 화면 제목, 묶음 제목                                     |
-| `InfoList`, `InfoRow`    | `content.tsx`    | 항목-값 목록                                             |
-| `Notice`                 | `content.tsx`    | 크림 안내 상자, `tone="dashed"`는 시나몬 점선            |
-| `StepList`               | `content.tsx`    | 올리브 번호 단계                                         |
-| `CountProgress`          | `content.tsx`    | 모집 현황 (현재/정원 + 막대)                             |
-| `OptionCard`             | `content.tsx`    | 카드 모양 라디오 (탑승 거점)                             |
-| `MediaCard`              | `media-card.tsx` | 사진이 붙은 여행 카드                                    |
+| 컴포넌트                 | 파일               | 내용                                                     |
+| ------------------------ | ------------------ | -------------------------------------------------------- |
+| `AppFrame`               | `app-shell.tsx`    | 480px 모바일 열                                          |
+| `AppBar`                 | `app-shell.tsx`    | 64px 상단 바. 제목이 없으면 로고, `backHref`로 뒤로 가기 |
+| `BottomActionBar`        | `app-shell.tsx`    | 하단 고정 주요 행동 영역                                 |
+| `BottomNav`              | `app-shell.tsx`    | 하단 탭. 선택은 위쪽 와인색 선                           |
+| `BrandLogo`              | `brand-logo.tsx`   | 워드마크 (`/brand/logo.png`)                             |
+| `PageHeading`, `Section` | `content.tsx`      | 화면 제목, 묶음 제목                                     |
+| `InfoList`, `InfoRow`    | `content.tsx`      | 항목-값 목록                                             |
+| `Notice`                 | `content.tsx`      | 크림 안내 상자, `tone="dashed"`는 시나몬 점선            |
+| `StepList`               | `content.tsx`      | 올리브 번호 단계                                         |
+| `CountProgress`          | `content.tsx`      | 모집 현황 (현재/정원 + 막대)                             |
+| `OptionCard`             | `content.tsx`      | 카드 모양 라디오 (탑승 거점)                             |
+| `MediaCard`              | `media-card.tsx`   | 사진이 붙은 여행 카드                                    |
+| `BoardingMap`            | `boarding-map.tsx` | 탑승 거점 지도. 네이버 지도, 키 없으면 목록 대체         |
 
 ## 에셋
 
 시안에 들어 있던 이미지를 옮겼다. `public/brand/logo.png`(워드마크), `public/brand/hero-sleigh.png`(랜딩 일러스트), `public/trips/imsil.jpg`, `public/trips/pyeongchang.jpg`. 시안의 안내대로 여행지 일러스트, 금액, 인원은 시연 예시다.
+
+탑승 거점은 `src/lib/boarding-points.ts` 상수(역 중심 근사 좌표)다.
 
 ## 문구
 

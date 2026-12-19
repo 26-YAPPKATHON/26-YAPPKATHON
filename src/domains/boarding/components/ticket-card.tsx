@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BrandLogo } from "@/components/noel/brand-logo";
 import { Badge } from "@/components/ui/badge";
+import { findBoardingPoint } from "@/lib/boarding-points";
 import { cn } from "@/lib/utils";
 import type { BoardingPass } from "../constants";
 import { OrnamentBall, TicketArt } from "./ticket-art";
@@ -96,6 +97,7 @@ function Seat({ seat, label, mine }: { seat: string; label: string; mine: boolea
 
 /** 종이 탑승권. status가 issued일 때만 그린다. */
 export function TicketCard({ pass }: { pass: BoardingPass }) {
+  const point = findBoardingPoint(pass.boardingPointId);
   return (
     <section
       aria-label="탑승권"
@@ -124,7 +126,16 @@ export function TicketCard({ pass }: { pass: BoardingPass }) {
             <span aria-hidden="true">·</span>
             {pass.vehicleNumber ?? <Pending />}
           </Row>
-          <Row label="타는 곳">{pass.boardingPoint.name}</Row>
+          <Row label="타는 곳">
+            {point ? (
+              <>
+                {point.name}
+                <span className="text-caption font-normal">{point.exit}</span>
+              </>
+            ) : (
+              <Pending />
+            )}
+          </Row>
           <Row label="가는 곳">{pass.festival.place ?? <Pending />}</Row>
         </dl>
 

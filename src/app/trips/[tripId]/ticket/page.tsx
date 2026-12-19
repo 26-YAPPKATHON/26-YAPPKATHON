@@ -5,8 +5,10 @@ import { ChevronRight, TicketX } from "lucide-react";
 import { AppBar, AppFrame } from "@/components/noel/app-shell";
 import { Button } from "@/components/ui/button";
 import type { BoardingPass, BoardingStatus } from "@/domains/boarding/constants";
+import { BoardingPointSheet } from "@/domains/boarding/components/boarding-point-sheet";
 import { TicketCard } from "@/domains/boarding/components/ticket-card";
 import { getBoardingPass } from "@/domains/boarding/queries";
+import { findBoardingPoint } from "@/lib/boarding-points";
 
 export const metadata: Metadata = { title: "탑승권 | Noël, Solo" };
 
@@ -17,6 +19,7 @@ export default async function TicketPage({ params }: PageProps<"/trips/[tripId]/
 
   if (pass.status !== "issued") return <NotIssued pass={pass} />;
 
+  const point = findBoardingPoint(pass.boardingPointId);
   const seatHref = `/trips/${encodeURIComponent(pass.tripId)}/seat`;
 
   return (
@@ -37,7 +40,11 @@ export default async function TicketPage({ params }: PageProps<"/trips/[tripId]/
         </Link>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <OutlineLink href={pass.boardingPoint.mapUrl}>타는 곳 지도</OutlineLink>
+          {point ? (
+            <BoardingPointSheet point={point} triggerClassName={outlineClass} />
+          ) : (
+            <OutlineLink href={null}>타는 곳 지도</OutlineLink>
+          )}
           <OutlineLink href={pass.contact.href}>여행 개요 · 문의</OutlineLink>
         </div>
       </main>

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { AppBar, AppFrame, BottomActionBar, BottomNav } from "@/components/noel/app-shell";
+import { BoardingMap } from "@/components/noel/boarding-map";
 import { BrandLogo } from "@/components/noel/brand-logo";
 import {
   CountProgress,
@@ -20,6 +21,7 @@ import {
   StepList,
 } from "@/components/noel/content";
 import { MediaCard } from "@/components/noel/media-card";
+import { BOARDING_POINTS } from "@/lib/boarding-points";
 
 export const metadata: Metadata = { title: "디자인 시스템 | Noël, Solo" };
 
@@ -191,6 +193,18 @@ export default function DesignSystemPage() {
             </InfoRow>
             <InfoRow label="참여 조건">성별 무관 · 만 20~39세</InfoRow>
           </InfoList>
+        </Section>
+
+        <Section
+          title="탑승 거점 지도"
+          description="거점 전체, 그리고 하나를 강조한 상태. 지도 키가 없으면 목록으로 보여 준다."
+        >
+          <BoardingMap points={BOARDING_POINTS} label="탑승 거점 지도: 전체" />
+          <BoardingMap
+            points={BOARDING_POINTS}
+            selectedId="sadang"
+            label="탑승 거점 지도: 사당 거점 강조"
+          />
         </Section>
 
         <Section title="안내">

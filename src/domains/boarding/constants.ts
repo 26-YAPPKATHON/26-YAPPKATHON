@@ -1,5 +1,6 @@
 // 자동 좌석 배정 결과(S08c)와 탑승권(09) 화면이 같이 쓰는 타입과 값.
 // 서버와 화면이 함께 쓰므로 server-only를 붙이지 않는다.
+import type { BoardingPointId } from "@/lib/boarding-points";
 
 /** 썰매에 다는 장식. 이미지는 public/sleigh의 원본을 쓴다 (sleigh 도메인과 같은 파일, 도메인 간 import 금지라 목록만 따로 둔다). */
 export const ORNAMENTS = {
@@ -38,7 +39,8 @@ export type BoardingPass = {
   /** "07:00" */
   departureTime: string | null;
   vehicleNumber: string | null;
-  boardingPoint: { name: string; mapUrl: string | null };
+  /** 탑승 거점. 이름과 출구는 findBoardingPoint로 얻는다. */
+  boardingPointId: BoardingPointId | null;
   coach: string;
   mySeat: SeatId;
   mateSeat: SeatId;

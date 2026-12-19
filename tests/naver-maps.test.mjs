@@ -38,7 +38,7 @@ async function fixture(t, key = "test-key") {
     if (originalKey === undefined) delete process.env.NEXT_PUBLIC_NAVER_MAP_KEY_ID;
     else process.env.NEXT_PUBLIC_NAVER_MAP_KEY_ID = originalKey;
   });
-  const sdk = await import(`../src/domains/maps/sdk.ts?test=${sequence++}`);
+  const sdk = await import(`../src/lib/naver-maps.ts?test=${sequence++}`);
   return { ...sdk, scripts, events, timeout: () => timeout() };
 }
 
@@ -102,6 +102,6 @@ test("완료 후 인증 실패도 이벤트로 전달한다", async (t) => {
 });
 
 test("서버에서 호출하면 명시적인 오류를 반환한다", async () => {
-  const sdk = await import(`../src/domains/maps/sdk.ts?test=${sequence++}`);
+  const sdk = await import(`../src/lib/naver-maps.ts?test=${sequence++}`);
   await assert.rejects(sdk.loadNaverMaps(), /브라우저/);
 });
