@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { FESTIVALS, PHASES } from "../constants";
 export function StatusBadge({ phase }: { phase: number }) {
+  if (phase === 0) return null;
   return (
     <span className="inline-flex rounded bg-secondary px-2 py-0.5 text-xs font-semibold text-primary">
       {PHASES[phase]}
@@ -12,14 +13,12 @@ export function StatusBadge({ phase }: { phase: number }) {
 export function FestivalPoster({
   festival: f,
   className,
-  rank,
 }: {
   festival: (typeof FESTIVALS)[number];
   className: string;
-  rank?: number;
 }) {
   return (
-    <div className={`relative aspect-3/4 overflow-hidden rounded-lg bg-ticket ${className}`}>
+    <div className={`relative aspect-3/4 overflow-hidden rounded-lg bg-muted ${className}`}>
       <Image
         src={f.id === "snow" ? "/photos/snow.webp" : "/photos/xmas.webp"}
         alt={f.id === "snow" ? "눈으로 덮인 산 풍경" : "크리스마스 트리 장식 사진"}
@@ -27,38 +26,6 @@ export function FestivalPoster({
         sizes="220px"
         className="object-cover"
       />
-      <div className="absolute inset-0 bg-black/45" />
-      <div className="absolute inset-0 flex flex-col justify-between p-3 text-white">
-        <div>
-          <p className="text-xs font-medium">{rank ? `0${rank} / ` : ""}WINTER 2026</p>
-          <p className="mt-3 text-xl leading-tight font-bold">
-            {f.id === "lights" ? (
-              <>
-                별빛이 내리는
-                <br />
-                크리스마스
-              </>
-            ) : f.id === "snow" ? (
-              <>
-                하얀 숲,
-                <br />
-                겨울의 초대
-              </>
-            ) : (
-              <>
-                우리들의
-                <br />
-                윈터 마켓
-              </>
-            )}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs">{f.date.split(" ")[0]}</p>
-          <p className="mt-1 text-xs">{f.location}</p>
-          <p className="mt-2 text-xs font-semibold">눈길 SHUTTLE</p>
-        </div>
-      </div>
     </div>
   );
 }

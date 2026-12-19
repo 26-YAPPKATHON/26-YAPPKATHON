@@ -145,14 +145,12 @@ export default function WinterShuttle() {
                 <FestivalPoster festival={festival} className="w-44" />
               </div>
               <section className="p-4">
-                <StatusBadge phase={bookings.find((b) => b.festival === festival.id)?.phase ?? 0} />
-                <h1 className="mt-3 text-2xl leading-snug font-bold">{festival.title}</h1>
+                <h1 className="text-xl leading-snug font-bold">{festival.title}</h1>
                 <p className="mt-2 text-sm text-muted-foreground">{festival.location}</p>
                 <p className="mt-5 text-2xl font-bold">
                   {festival.fare.toLocaleString()}원{" "}
                   <span className="text-sm font-normal text-muted-foreground">왕복 예상 / 1인</span>
                 </p>
-                <p className="mt-5 border-t pt-5 text-sm leading-relaxed">{festival.description}</p>
                 <dl className="my-5 space-y-3 border-y py-5 text-sm">
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">운행 날짜</dt>
@@ -193,7 +191,7 @@ export default function WinterShuttle() {
                     </Button>
                   ))}
                 </MobileBottomSheet>
-                <div className="mt-5 rounded-lg bg-secondary p-4">
+                <div className="mt-5 border-t pt-4">
                   <p className="text-sm font-semibold">
                     {stop === STOPS[0]
                       ? "한 명 더 모이면 모집 기준 충족"
@@ -214,9 +212,8 @@ export default function WinterShuttle() {
                 className="flex h-28 w-full items-center justify-between bg-secondary px-5 text-left"
               >
                 <div>
-                  <p className="text-xs font-medium text-primary">눈길 겨울 기획전</p>
+                  <p className="text-xs font-medium text-muted-foreground">눈길 겨울 기획전</p>
                   <p className="mt-1 text-lg leading-snug font-bold">크리스마스, 함께 떠나요</p>
-                  <p className="mt-1 text-xs text-muted-foreground">왕복 셔틀 29,000원부터</p>
                 </div>
                 <ChevronRight className="size-6 text-primary" />
               </button>
@@ -225,13 +222,13 @@ export default function WinterShuttle() {
                   <h1 className="text-lg font-bold">이번 겨울 추천 셔틀</h1>
                 </div>
                 <div className="flex snap-x gap-3 overflow-x-auto px-4 pb-2">
-                  {FESTIVALS.map((f, i) => (
+                  {FESTIVALS.map((f) => (
                     <button
                       key={f.id}
                       onClick={() => open(f.id)}
                       className="w-40 shrink-0 snap-start text-left"
                     >
-                      <FestivalPoster festival={f} className="w-full" rank={i + 1} />
+                      <FestivalPoster festival={f} className="w-full" />
                       <p className="mt-2 truncate text-sm font-semibold">{f.title}</p>
                       <p className="mt-1 text-sm font-bold">
                         {f.fare.toLocaleString()}원{" "}
@@ -260,11 +257,9 @@ export default function WinterShuttle() {
                         {f.fare.toLocaleString()}원{" "}
                         <span className="text-xs font-normal text-muted-foreground">왕복 예상</span>
                       </p>
-                      <div className="mt-2">
-                        <StatusBadge
-                          phase={bookings.find((b) => b.festival === f.id)?.phase ?? 0}
-                        />
-                      </div>
+                      {bookings.some((b) => b.festival === f.id) && (
+                        <p className="mt-1 text-xs text-muted-foreground">신청 완료</p>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -327,7 +322,7 @@ export default function WinterShuttle() {
                         <p className="mt-2 text-sm text-muted-foreground">
                           {f.time} 출발 / {f.fare.toLocaleString()}원 예상
                         </p>
-                        <div className="mt-5 rounded-lg bg-secondary p-4">
+                        <div className="mt-5 border-t pt-4">
                           <div className="flex justify-between text-sm font-semibold">
                             <span>{PHASES[b.phase]}</span>
                             <span>
