@@ -20,17 +20,20 @@ export default function Studio({
   onHang,
   draft,
 }: {
-  draft?: { trip: string; back: () => void; skip: () => void };
+  draft?: { trip: string; back: () => void; owner?: string };
   remote: boolean;
   disabled: boolean;
   onHang: (config: Config) => void;
 }) {
-  const [config, setConfig] = useState<Config>(() => (draft ? readDraft(draft.trip).config : [])),
+  const [config, setConfig] = useState<Config>(() =>
+      draft ? readDraft(draft.trip, draft.owner).config : [],
+    ),
     [selected, setSelected] = useState("");
   const trip = draft?.trip;
+  const owner = draft?.owner;
   useEffect(() => {
-    if (trip) saveDraft(trip, config);
-  }, [config, trip]);
+    if (trip) saveDraft(trip, config, false, owner);
+  }, [config, trip, owner]);
   function attach(id: string) {
     if (!config.some((s) => s.id === id)) {
       if (config.length >= 3) return;
@@ -67,25 +70,18 @@ export default function Studio({
             <ChevronLeft />
           </button>
           <strong>썰매 꾸미기</strong>
-          <button className="min-h-11 text-sm text-olive" onClick={draft.skip}>
-            건너뛰기
-          </button>
+          <span className="w-9" aria-hidden />
         </header>
       )}
       <div className="flex-1 px-page pt-4">
-        <h1 className="text-2xl font-bold text-primary">
-          {draft ? (
-            <>
-              나만의 크리스마스
-              <br />
-              썰매를 꾸며요!
-            </>
-          ) : (
-            "내 썰매 꾸미기"
-          )}
+        <h1 className="text-xl font-bold break-keep text-primary">
+          서로의 취향이 만나는 크리스마스
         </h1>
-        <p className="my-3 text-sm text-olive">
-          마음에 드는 장식을 1~3개 골라 나만의 썰매를 만들어 보세요.
+        <p className="my-3 text-caption break-keep text-olive">
+          <span className="block text-balance">좋아하는 오너먼트로 나만의 썰매를 꾸며 보세요</span>
+          <span className="block text-balance">
+            나와 닮은 취향의 누군가가 옆자리에 찾아올지도 몰라요
+          </span>
         </p>
         <div className="rounded-3xl border bg-secondary [&>svg]:scale-85">
           <Scene config={config} selected={selected} onSelect={setSelected} onMove={move} />
@@ -115,7 +111,7 @@ export default function Studio({
           </button>
         </div>
         <h2 className="font-bold">오너먼트 고르기</h2>
-        <p className="text-caption text-olive">장식을 눌러 추가하고, 끌어서 위치를 바꿔요.</p>
+        <p className="text-caption text-olive">1~3개를 눌러 추가하고, 끌어서 위치를 바꿔요.</p>
         <div className="grid grid-cols-3 gap-2 py-2">
           {(draft ? palette : assets).map((a) => {
             const active = config.some((s) => s.id === a.id);
@@ -146,7 +142,9 @@ export default function Studio({
           size="cta"
           className="mb-3 shadow-cta"
           disabled={disabled || !validConfig(config)}
-          onClick={() => onHang(config)}
+          onClick={() => {
+            if (!disabled && validConfig(config)) onHang(config);
+          }}
         >
           {draft ? "완성하고 신청하기" : "썰매 제출하기"}
         </Button>

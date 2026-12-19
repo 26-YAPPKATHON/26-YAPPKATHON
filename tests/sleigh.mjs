@@ -30,9 +30,12 @@ async function blocked(p, trip = "lights") {
 }
 async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
+  await p.waitForLoadState("networkidle");
+  if (await button(p, "버스 소개팅 시작하기").isVisible()) await click(p, "버스 소개팅 시작하기");
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
-  await click(p, "건너뛰기");
+  await click(p, "은색 공");
+  await click(p, "완성하고 신청하기");
   const probe =
     title === "담양 산타축제" && p.viewportSize().width === 390
       ? await p.context().newPage()
@@ -55,6 +58,17 @@ async function apply(p, title = "담양 산타축제") {
     await probe.close();
   }
   await click(p, probe ? "보증금 결제 다시 시도" : "보증금 10,000원 결제 체험");
+  // 브라우저 테스트에서만 기존 미제출 결제 이력을 재현한다.
+  await p.getByRole("link", { name: "내 썰매 보기" }).waitFor();
+  await p.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase("noel-sleigh");
+        request.onsuccess = () => resolve(true);
+        request.onerror = () => reject(request.error);
+      }),
+  );
+  await p.reload();
   await p.getByRole("link", { name: "내 썰매 꾸미기" }).click();
   await button(p, "금색 공").waitFor();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
