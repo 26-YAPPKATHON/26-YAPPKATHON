@@ -30,6 +30,8 @@ async function blocked(p, trip = "lights") {
 }
 async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
+  await p.waitForLoadState("networkidle");
+  if (await button(p, "버스 소개팅 시작하기").isVisible()) await click(p, "버스 소개팅 시작하기");
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
   await click(p, "은색 공");
