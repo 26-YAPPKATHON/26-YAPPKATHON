@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
-import Scene from "./scene";
+import Scene from "@/components/sleigh/scene";
 
 import { useEffect, useState } from "react";
 import { submission, submissionKey } from "@/lib/sleigh-submission";
 import { submitSleigh } from "../actions";
 import { type Config } from "../constants";
 
-import Studio from "./sleigh-app";
+import Studio from "@/components/sleigh/sleigh-app";
 export default function SavedSleigh({
   trip,
   entry,

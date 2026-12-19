@@ -1,4 +1,6 @@
 "use client";
+import Studio from "@/components/sleigh/sleigh-app";
+import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
 import Image from "next/image";
 import Link from "next/link";
@@ -393,7 +395,11 @@ function readScreen(): Partial<Screen> {
   }
 }
 
-export default function PackagePrototype() {
+export default function PackagePrototype({
+  validateAction,
+}: {
+  validateAction: (ids: string[]) => Promise<{ ok: boolean }>;
+}) {
   const [data, setData] = useState<PackageView | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -499,6 +505,21 @@ export default function PackagePrototype() {
           setSelected(screen.selected || null);
           setTab(screen.tab || "explore");
         } else {
+          const requested = new URLSearchParams(location.search).get("decorate");
+          const destination = r.view?.trips.find((trip) => trip.id === requested);
+          if (destination) {
+            const existing = r.view?.entries.some((e) => e.trip === destination.id);
+            const screen = existing
+              ? { tab: "journey" }
+              : {
+                  selected: destination.id,
+                  stage:
+                    destination.status === "OPEN" && destination.count < destination.target
+                      ? "studio"
+                      : "",
+                };
+            history.replaceState({ noel: screen }, "", "/");
+          }
           restore(r.view);
           setReady(true);
         }
@@ -508,7 +529,11 @@ export default function PackagePrototype() {
       const screen = readScreen();
       const trip = view?.trips.find((t) => t.id === screen.selected);
       const stop = trip?.stops.find((point) => point === screen.stop) ?? trip?.stops[0] ?? "";
-      const eligible = trip?.status === "OPEN" && !view?.entries.some((e) => e.trip === trip.id);
+      const eligible =
+        trip?.status === "OPEN" &&
+        trip.count < trip.target &&
+        scheduleValid(trip) &&
+        !view?.entries.some((e) => e.trip === trip.id);
       restoring.current = true;
       setSelected(trip?.id ?? null);
       setTab(
@@ -527,11 +552,13 @@ export default function PackagePrototype() {
       paymentKey.current = crypto.randomUUID();
       setStage(
         eligible && screen.stage
-          ? !view?.guest
-            ? "guest"
-            : screen.stage === "payment" && stop === screen.stop
-              ? "payment"
-              : "stop"
+          ? screen.stage === "studio"
+            ? "studio"
+            : !view?.guest
+              ? "guest"
+              : screen.stage === "payment" && stop === screen.stop
+                ? "payment"
+                : "stop"
           : "",
       );
       scroll.current?.scrollTo({ top: 0 });
@@ -574,6 +601,7 @@ export default function PackagePrototype() {
         (account && !previous.account) ||
         (seatTrip && !previous.seatTrip) ||
         (stage && !previous.stage) ||
+        (previous.stage === "studio" && (stage === "guest" || stage === "stop")) ||
         (stage === "payment" && previous.stage === "stop") ||
         (tab !== previous.tab && !previous.stage));
     restoring.current = false;
@@ -735,7 +763,7 @@ export default function PackagePrototype() {
       return;
     }
     const result = await action({ kind: "refresh" });
-    if (result.ok) setStage(result.view?.guest ? "stop" : "guest");
+    if (result.ok) setStage("studio");
   };
   const pay = async (success: boolean) => {
     if (!t || blocked || (gender !== "male" && gender !== "female")) return;
@@ -758,6 +786,17 @@ export default function PackagePrototype() {
         setBusy(false);
       }
     } else {
+      const draft = readDraft(t.id);
+      if (success && draft.complete) {
+        setBusy(true);
+        try {
+          if (!(await validateAction(draft.config.map((item) => item.id))).ok) throw Error();
+        } catch {
+          setMessage("장식을 확인하지 못했어요. 다시 시도해 주세요.");
+          setBusy(false);
+          return;
+        }
+      }
       const r = await action({
         kind: "deposit",
         trip: t.id,
@@ -767,8 +806,22 @@ export default function PackagePrototype() {
       });
       setFailedDeposit(r.ok && !success);
       if (r.ok && success) {
-        setStage("");
+        const entry = sleighEntry(r.view, t.id);
         nav("journey");
+        if (entry && draft.complete) {
+          try {
+            const key = submissionKey(t.id, entry.id);
+            await submission(key, draft.config);
+            const channel = new BroadcastChannel(key);
+            channel.postMessage("saved");
+            channel.close();
+            setSubmitted((old) => [...old, entry.id]);
+          } catch {
+            setMessage("보증금 결제는 완료됐어요. 내 여정에서 썰매를 다시 제출해 주세요.");
+            return;
+          }
+        }
+        saveDraft(t.id, []);
       } else paymentKey.current = crypto.randomUUID();
     }
   };
@@ -868,6 +921,33 @@ export default function PackagePrototype() {
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (t && stage === "studio" && !mine && canJoin) {
+    const proceed = () => setStage(data?.guest ? "stop" : "guest");
+    return (
+      <main
+        data-testid="phone-frame"
+        className="mx-auto h-dvh max-w-app overflow-y-auto bg-background pb-safe-bottom"
+      >
+        <Studio
+          key={t.id}
+          remote={false}
+          disabled={busy}
+          draft={{
+            trip: t.id,
+            back: () => history.back(),
+            skip: () => {
+              saveDraft(t.id, readDraft(t.id).config);
+              proceed();
+            },
+          }}
+          onHang={(config) => {
+            saveDraft(t.id, config, true);
+            proceed();
+          }}
+        />
+      </main>
+    );
+  }
   return (
     <div className="flex min-h-dvh justify-center bg-muted">
       <div
@@ -1688,6 +1768,8 @@ export default function PackagePrototype() {
                     </div>
                   </dl>
                   <p className="text-caption leading-relaxed text-content-subtle">
+                    {readDraft(t.id).complete &&
+                      "결제 성공 시 썰매가 제출되며 이후 수정할 수 없어요. "}
                     보증금은 여행비에 포함돼요. 신청 후 배차와 잔금 납부를 마쳐야 탑승권이 발급돼요.
                   </p>
                   {transport === "fixture" && (
