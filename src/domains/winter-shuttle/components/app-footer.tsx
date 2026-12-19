@@ -1,4 +1,5 @@
 "use client";
+import { festivalMedia } from "@/lib/festival-media";
 import { useState } from "react";
 import { BusFront } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function AppFooter({
   festival?: Festival;
   onReset: () => void;
 }) {
+  const media = festival && !festival.custom ? festivalMedia(festival.title) : undefined;
   const [topic, setTopic] = useState<keyof typeof topics>("이용 안내");
   const [open, setOpen] = useState(false);
   return (
@@ -83,6 +85,19 @@ export function AppFooter({
         <br />
         여행지에서의 관람과 동행은 자유롭게 선택해요.
       </p>
+      {media && (
+        <p className="mt-3 text-xs">
+          자료사진{" "}
+          <a href={media.source} className="underline">
+            {media.author}
+          </a>{" "}
+          /{" "}
+          <a href={media.licenseUrl} className="underline">
+            {media.license}
+          </a>{" "}
+          / 축소, WebP 변환과 화면 자르기
+        </p>
+      )}
       {festival?.source && /^https?:\/\//.test(festival.source) && (
         <a
           href={festival.source}
@@ -90,7 +105,7 @@ export function AppFooter({
           rel="noreferrer"
           className="mt-4 block text-xs underline"
         >
-          {festival.credit ? `이미지 출처: ${festival.credit}` : "행사 안내 페이지"}
+          행사 안내 페이지
         </a>
       )}
     </footer>

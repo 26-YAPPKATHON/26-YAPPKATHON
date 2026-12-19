@@ -30,7 +30,7 @@ import {
   type ApiApplication,
   type ApiTicket,
 } from "../package-api";
-import { festivalMedia } from "../festival-media";
+import { fallbackImage, festivalMedia } from "@/lib/festival-media";
 import { TicketPreview } from "./ticket-preview";
 import { Landing } from "./landing";
 
@@ -88,6 +88,7 @@ const readableTitle = (title: string) =>
 const tripStatus = (t: DisplayTrip) =>
   t.availability === "unavailable" ? "편성 준비 중" : stateLabel[t.status];
 function fromApi(f: ApiFestival): DisplayTrip {
+  const media = festivalMedia(f.title);
   const day = (iso: string | null | undefined) =>
     iso
       ? new Intl.DateTimeFormat("sv-SE", {
@@ -112,10 +113,9 @@ function fromApi(f: ApiFestival): DisplayTrip {
     title: readableTitle(f.title),
     availability: f.status,
     location: f.place || f.destination || "장소 확인 중",
-    image: festivalMedia(f.title)?.image || f.imageUrl || "/illustrations/winter-clay.webp",
-    media: festivalMedia(f.title),
-    imageKind: festivalMedia(f.title) ? "photo" : "illustration",
-    imageAlt: festivalMedia(f.title)?.caption ?? readableTitle(f.title),
+    ...(media
+      ? { image: media.image, media, imageKind: "photo", imageAlt: media.caption }
+      : fallbackImage),
     source: f.source?.startsWith("http") ? f.source : "",
     credit: f.source || "",
     period: "행사 기간은 공식 안내에서 확인",
@@ -710,12 +710,15 @@ export default function PackagePrototype({
     scroll.current?.scrollTo({ top: 0 });
     if (transport === "api") void loadLive();
   };
-  const trips = transport === "fixture" ? data?.trips || [] : live.map(fromApi);
+  const [brokenImages, setBrokenImages] = useState<string[]>([]);
+  const withFallback = (trip: DisplayTrip) =>
+    brokenImages.includes(trip.image) ? { ...trip, ...fallbackImage } : trip;
+  const trips = (transport === "fixture" ? data?.trips || [] : live.map(fromApi)).map(withFallback);
   const t =
     transport === "fixture"
       ? trips.find((t) => t.id === selected)
       : detail && detail.id === selected
-        ? fromApi(detail)
+        ? withFallback(fromApi(detail))
         : undefined;
   const mine =
     transport === "fixture"
@@ -910,7 +913,7 @@ export default function PackagePrototype({
           <a href={t.media.licenseUrl} target="_blank" rel="noreferrer" className="underline">
             {t.media.license}
           </a>{" "}
-          / 크기 축소와 WebP 변환
+          / 축소, WebP 변환과 화면 자르기
         </p>
       )}
       {t?.source && (
@@ -1207,6 +1210,9 @@ export default function PackagePrototype({
                 <Image
                   src={t.image}
                   alt={t.imageAlt}
+                  onError={() => {
+                    if (t.media) setBrokenImages((prev) => [...prev, t.image]);
+                  }}
                   fill
                   sizes="480px"
                   loading="eager"
@@ -1316,36 +1322,43 @@ export default function PackagePrototype({
                 {visible.length ? (
                   <div className="space-y-3">
                     {visible.map((t) => (
-                      <MediaCard
+                      <div
                         key={t.id}
-                        image={t.image}
-                        imageAlt={t.imageAlt}
-                        title={t.title}
-                        onSelect={() => void open(t.id)}
-                        meta={
-                          <>
-                            {departureDate(t.outbound)} / 서울 출발 /{" "}
-                            {t.price ? money(t.price) : "편성 준비 중"}
-                          </>
-                        }
-                        footer={
-                          <div className="w-full">
-                            <div className="flex items-center justify-between">
-                              <span className="text-caption">
-                                {t.ageMin && t.ageMax
-                                  ? `만 ${t.ageMin}~${t.ageMax}세`
-                                  : "연령 미정"}
-                              </span>
-                              <Badge variant="status">
-                                {t.status === "OPEN" && t.count < t.target
-                                  ? `모집 중 ${t.count}/${t.target}명`
-                                  : tripStatus(t)}
-                              </Badge>
+                        onErrorCapture={() => {
+                          if (t.media) setBrokenImages((prev) => [...prev, t.image]);
+                        }}
+                      >
+                        <MediaCard
+                          image={t.image}
+                          imageAlt={t.imageAlt}
+                          title={t.title}
+                          onSelect={() => void open(t.id)}
+                          meta={
+                            <>
+                              {departureDate(t.outbound)} / 서울 출발 /{" "}
+                              {t.price ? money(t.price) : "편성 준비 중"}
+                              {t.media && <span className="block">{t.media.caption}</span>}
+                            </>
+                          }
+                          footer={
+                            <div className="w-full">
+                              <div className="flex items-center justify-between">
+                                <span className="text-caption">
+                                  {t.ageMin && t.ageMax
+                                    ? `만 ${t.ageMin}~${t.ageMax}세`
+                                    : "연령 미정"}
+                                </span>
+                                <Badge variant="status">
+                                  {t.status === "OPEN" && t.count < t.target
+                                    ? `모집 중 ${t.count}/${t.target}명`
+                                    : tripStatus(t)}
+                                </Badge>
+                              </div>
+                              <p className="mt-1 text-caption text-olive">{recruitmentLabel(t)}</p>
                             </div>
-                            <p className="mt-1 text-caption text-olive">{recruitmentLabel(t)}</p>
-                          </div>
-                        }
-                      />
+                          }
+                        />
+                      </div>
                     ))}
                   </div>
                 ) : !trips.length ? null : (

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
 import { SeatMap } from "./seat-map";
 import Image from "next/image";
+import { festivalMedia } from "@/lib/festival-media";
 import { Button } from "@/components/ui/button";
 import { FESTIVALS, PHASES, SEAT_ASSIGNMENT } from "../constants";
 export function StatusBadge({ phase }: { phase: number }) {
@@ -13,8 +14,42 @@ export function StatusBadge({ phase }: { phase: number }) {
     </span>
   );
 }
+export function FestivalPhoto({
+  festival,
+  sizes,
+  hero = false,
+}: {
+  festival: (typeof FESTIVALS)[number];
+  sizes: string;
+  hero?: boolean;
+}) {
+  const [failed, setFailed] = useState("");
+  const photo = festival.custom ? undefined : festivalMedia(festival.title);
+  const media = photo?.image === failed ? undefined : photo;
+  return (
+    <>
+      <Image
+        src={media?.image ?? festival.image}
+        alt={media?.caption ?? festival.imageAlt}
+        fill
+        draggable={false}
+        sizes={sizes}
+        loading={hero ? "eager" : "lazy"}
+        onError={() => {
+          if (media) setFailed(media.image);
+        }}
+        className={media ? "object-cover" : "object-contain"}
+      />
+      {media && (
+        <span className="absolute inset-x-0 bottom-0 bg-surface/90 px-1 text-caption text-content">
+          {hero ? media.caption : media.caption.split(",")[0]}
+        </span>
+      )}
+    </>
+  );
+}
 export function FestivalPoster({
-  festival: f,
+  festival,
   className,
 }: {
   festival: (typeof FESTIVALS)[number];
@@ -22,43 +57,17 @@ export function FestivalPoster({
 }) {
   return (
     <div className={`relative aspect-3/4 overflow-hidden rounded-lg bg-surface ${className}`}>
-      <Image
-        src={f.image}
-        alt={f.imageAlt}
-        draggable={false}
-        fill
-        sizes="220px"
-        className={f.imageKind === "photo" ? "object-cover" : "object-contain"}
-      />
+      <FestivalPhoto festival={festival} sizes="220px" />
     </div>
   );
 }
-export function FestivalHero({ festival: f }: { festival: (typeof FESTIVALS)[number] }) {
+export function FestivalHero({ festival }: { festival: (typeof FESTIVALS)[number] }) {
   return (
     <div
       data-testid="festival-hero"
       className="relative aspect-square w-full overflow-hidden bg-surface"
     >
-      {f.imageKind === "poster" && (
-        <Image
-          src={f.image}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          fill
-          sizes="480px"
-          className="scale-110 object-cover blur-xl"
-        />
-      )}
-      <Image
-        src={f.image}
-        alt={f.imageAlt}
-        draggable={false}
-        fill
-        sizes="(max-width: 480px) 100vw, 480px"
-        priority
-        className={f.imageKind === "photo" ? "object-cover" : "object-contain"}
-      />
+      <FestivalPhoto festival={festival} sizes="480px" hero />
     </div>
   );
 }

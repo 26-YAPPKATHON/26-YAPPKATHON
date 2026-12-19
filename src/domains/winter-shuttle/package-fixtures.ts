@@ -1,4 +1,4 @@
-import { festivalMedia } from "./festival-media";
+import { festivalMedia } from "../../lib/festival-media";
 import { FESTIVALS } from "./constants";
 import { physicalPairs, type PackageState } from "./package-model";
 /** Explicit local examples only. No live trip is opened by this fixture. */
@@ -7,6 +7,7 @@ export function packageFixture(now = Date.now()): PackageState {
     version: 3,
     now,
     trips: FESTIVALS.map((f) => {
+      const media = festivalMedia(f.title);
       const outbound = f.date.slice(0, 10).replaceAll(".", "-"),
         inbound = (f.returnDate || f.date).slice(0, 10).replaceAll(".", "-");
       return {
@@ -14,12 +15,12 @@ export function packageFixture(now = Date.now()): PackageState {
         festival: f.id,
         title: f.title,
         location: f.location,
-        image: festivalMedia(f.title)?.image || f.image,
-        media: festivalMedia(f.title),
-        imageKind: festivalMedia(f.title) ? "photo" : f.imageKind,
-        imageAlt: festivalMedia(f.title)?.caption ?? f.imageAlt,
+        image: media?.image || f.image,
+        media,
+        imageKind: media ? "photo" : f.imageKind,
+        imageAlt: media?.caption ?? f.imageAlt,
         source: f.source,
-        credit: f.credit,
+        credit: media?.author ?? f.credit,
         period: f.period,
         eventStart: f.startDate!,
         eventEnd: f.endDate!,

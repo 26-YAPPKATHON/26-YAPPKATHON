@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import Image from "next/image";
+
 import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
@@ -11,7 +11,7 @@ import { useBookings, routeId, closeRoute, type Route } from "../booking-store";
 import { APPLICATION_DEPOSIT, serviceGroupPolicy } from "../service-policy";
 import { shareFor, priceEstimate } from "../policy";
 import { tripSummary, roundTripError } from "../trip-utils";
-import { FestivalHero, FestivalPoster, BoardingPass } from "./winter-ui";
+import { FestivalPhoto, FestivalHero, FestivalPoster, BoardingPass } from "./winter-ui";
 import { TicketPreview } from "./ticket-preview";
 import { AppFooter } from "./app-footer";
 
@@ -255,21 +255,9 @@ export default function WinterShuttle() {
                           </>
                         )}
                       </p>
-                      <Image
-                        src={
-                          f.id === "snow"
-                            ? "/illustrations/winter-clay-snow.webp"
-                            : f.id === "market"
-                              ? "/illustrations/winter-clay-market.webp"
-                              : "/illustrations/winter-clay.webp"
-                        }
-                        alt=""
-                        aria-hidden="true"
-                        draggable={false}
-                        width={96}
-                        height={96}
-                        className="pointer-events-none absolute top-2 right-3 size-24 object-contain"
-                      />
+                      <div className="pointer-events-none absolute top-2 right-3 size-24 overflow-hidden rounded-lg">
+                        <FestivalPhoto festival={f} sizes="96px" />
+                      </div>
                     </div>
                   ),
                 }))}

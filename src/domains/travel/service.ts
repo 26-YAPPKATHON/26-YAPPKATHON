@@ -1,3 +1,4 @@
+import { festivalMedia } from "../../lib/festival-media";
 import "server-only";
 import { isGender, recruitment, vacancies } from "@/lib/recruitment.mjs";
 import { productionRead } from "./production";
@@ -93,7 +94,7 @@ function card(p: Package, applied = false) {
     id: p.id,
     title: p.festival.title,
     category: p.category,
-    imageUrl: null,
+    imageUrl: festivalMedia(p.festival.title)?.image ?? null,
     date: p.visitDate?.toISOString().slice(0, 10) ?? null,
     departureRegion: p.originCity,
     fare: p.roundTripFareKrw,

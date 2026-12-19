@@ -1,3 +1,4 @@
+import { festivalMedia } from "../../lib/festival-media";
 import "server-only";
 import { db } from "@/lib/db";
 import { ApiError } from "./validation";
@@ -40,7 +41,7 @@ export async function productionRead(request: Request, path: string[]) {
     id: p.id,
     title: p.festival.title,
     category: null,
-    imageUrl: null,
+    imageUrl: festivalMedia(p.festival.title)?.image ?? null,
     date: p.visitDate?.toISOString().slice(0, 10) ?? null,
     departureRegion: p.originCity,
     fare: p.roundTripFareKrw,
