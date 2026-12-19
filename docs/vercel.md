@@ -1,63 +1,28 @@
-# Vercel 배포 준비
+# Vercel 운영 배포
 
-## 현재 상태와 제한
+[기존 프로젝트](https://vercel.com/iftype-trial/26-yappkathon)의 운영 주소는 https://noel-solo.vercel.app 이다.
+Git 연동은 끈 상태로 유지한다. [외부 CI](https://vercel.com/docs/git/external-pipelines)에서 원격 빌드를 요청하므로 DB 인증 정보를 Actions로 내려받지 않는다.
 
-2026-12-19 기준 `iftype-4425` 인증으로 유일한 팀 `iftype-trial`(Hobby)을 확인했다.
-`26-yappkathon` 프로젝트를 생성하고 로컬 디렉터리를 연결했다.
-프로젝트: https://vercel.com/iftype-trial/26-yappkathon
+## 최초 설정과 교체
 
-GitHub `26-YAPPKATHON/26-YAPPKATHON` 연결은 실패했으며 현재 **Git Repository: Not connected**다.
-조직의 private 저장소는 [Hobby Git 배포 제한](https://vercel.com/docs/git#using-hobby-teams)에 해당한다.
-권한 변경, 공개 전환, 유료 변경, 배포는 하지 않았다.
-[외부 CI 공식 문서](https://vercel.com/docs/git/external-pipelines)는 CLI 사용법을 안내하지만 이 제한의 예외를 명시하지 않는다.
-따라서 Actions를 제한 우회 수단으로 구성하지 않으며, Vercel에 현재 계정과 저장소의 지원 여부를 먼저 확인해야 한다.
-현재 실행 가능한 배포 workflow는 없다. PR을 병합해도 이 프로젝트로 자동 배포되지 않는다.
+1. [Vercel Account Tokens](https://vercel.com/account/tokens)에서 팀 iftype-trial 아래 **26-yappkathon 하나만** 선택해 만료일이 있는 [전용 토큰](https://vercel.com/docs/accounts/access-tokens)을 만든다. 프로젝트 선택이 불가능하면 중단한다.
+2. [GitHub Environments](https://github.com/26-YAPPKATHON/26-YAPPKATHON/settings/environments)의 production에 branch main만 허용하고 환경 secret `VERCEL_TOKEN`을 등록한다. 개인 로그인 자격을 복사하지 않는다. 만료 전 같은 방식으로 교체하고 검증 후 이전 토큰을 폐기한다.
+3. 기존 저장소 secret `NEXT_PUBLIC_NAVER_MAP_KEY_ID`는 공개 지도 ID다. production 빌드에만 전달하며 변경 시 새 빌드가 필요하다. 기존 Vercel 환경변수와 보호 설정은 그대로 둔다. 환경 secret 등록 전 병합하지 않는다.
 
-## 호환성과 기본 설정
+## 실행과 검증
 
-- Framework: Next.js, Root Directory: `.`, Output Directory: 기본값.
-- Build Command: `pnpm build`. Install Command는 기본 감지를 사용한다.
-- [Vercel Node 문서](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)는 26.x를 지원한다. 기존 `engines.node`와 mise의 Node 26을 유지한다.
-- [Next.js 요구사항](https://nextjs.org/docs/app/getting-started/installation)은 Node 20.9 이상이다. 현재 Next.js 16.5.0을 유지한다.
-- [Vercel pnpm 문서](https://vercel.com/docs/package-managers)는 pnpm 12와 Corepack 고정을 지원한다. `packageManager: pnpm@12.26.0`을 유지한다. 배포 지원 확인 후 대상 환경에서 Corepack을 활성화하고 설치 로그의 실제 버전을 확인한다.
-- [Prisma 7 배포 문서](https://www.prisma.io/docs/orm/v7/prisma-client/deployment/serverless/deploy-to-vercel)의 `postinstall: prisma generate`가 이미 있다. 생성은 DB 연결 없이 성공했다. Prisma 8 안내를 적용하지 않는다.
-- [Prisma 7 요구사항](https://www.prisma.io/docs/orm/v7/reference/system-requirements)은 LTS를 지원하지만 명시된 최소 버전 표에는 26이 없다. Node 26에서 로컬 생성과 빌드는 통과했고 Vercel 런타임 DB 호환성은 미검증이다.
-- `/memos`는 `await connection()` 이후 조회한다. 빌드 결과에서 동적 경로임을 확인했다. 마이그레이션 명령을 빌드에 추가하지 않는다.
+- PR과 포크는 검사만 한다. 원본 저장소 main push에서 check가 통과하면 production이 실행된다. main 실행은 직렬화하며 진행 중인 승격을 취소하지 않는다. 대기 중인 중간 커밋은 건너뛸 수 있다.
+- 저장소 HEAD와 프로젝트 설정을 확인한다. 같은 SHA가 이미 서비스 중이면 재배포 없이 검증한다. [deploy --prod --skip-domain](https://vercel.com/docs/cli/deploy)으로 기존 Node 26 프로젝트에서 `pnpm exec prisma generate && pnpm run build`를 실행한다. DB 마이그레이션은 실행하지 않는다.
+- READY, 프로젝트, SHA, 빌드 명령, 기존 도메인 대상과 main HEAD를 재확인한 후 [promote](https://vercel.com/docs/cli/promote)한다. GitHub와 Vercel 사이에 원자적 조건부 승격은 없다. 마지막 확인 직후 새 push가 오면 다음 검사 통과분이 이어서 배포된다. 별도 수동 배포나 Git 자동 배포를 병행하지 않는다.
+- Actions 로그의 이전 ID와 최종 ID를 확인한다. 운영 alias의 배포 ID와 READY, SHA가 일치하고 /landing이 HTTP 200이어야 한다. 최초 배포 후 브라우저에서 / 진입, /landing 이동, ‘설레는 여행 찾기’로 /trips 이동까지 확인한다. HTTP 검사만으로 클라이언트 동작이나 지도 인증을 보장할 수 없다.
 
-## 사용자가 직접 설정할 환경변수
+## 장애와 복구
 
-값은 문서, 로그, PR에 기록하지 않는다. 기존 `.env.example`은 DB 이름만 안내하며 SDK PR #1과의 충돌을 피하기 위해 수정하지 않는다.
+- 인증 누락, 권한 거부, 설정 불일치, 빌드 실패는 승격 전에 실패한다. 로그에서 실패 지점을 확인하고 자격이나 설정을 복구한 뒤 최신 main의 실패한 작업만 재실행한다. 코드 오류는 수정 PR을 병합한다. 이전 SHA 재실행은 승격을 생략한다.
+- 승격 도중 타임아웃이나 사후 검사 실패 시 실제 운영 대상이 바뀌었을 수 있다. 프로젝트 Deployments와 alias를 대조하고 장애가 있으면 로그에 기록된 직전 정상 배포로 [Instant Rollback](https://vercel.com/docs/instant-rollback)한다. 원인을 수정해 새 main으로 복구하고 도메인과 SHA를 재검증한다.
+- main 쓰기 권한자는 배포 코드를 변경할 수 있다. 워크플로 변경을 검토하고 토큰 노출 의심 시 즉시 폐기한다.
 
-| 이름                                 | 적용 위치와 범위                                                         | 용도                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                       | Vercel Preview, Production의 서버 런타임. 로컬 Development는 로컬 `.env` | Supabase Transaction pooler, 포트 6543. Preview는 별도 테스트 DB 사용                                |
-| `DIRECT_URL`                         | 로컬 또는 별도 승인된 마이그레이션 환경만                                | Session pooler 또는 Direct, 포트 5432. 일반 빌드와 Vercel 런타임에는 불필요                          |
-| `NEXT_PUBLIC_NAVER_MAP_KEY_ID`       | SDK PR #1 반영 후 GitHub Actions Secret. 빌드 시 주입                    | 브라우저에 포함되는 공개 지도 키 ID. 브라우저 비밀값으로 취급하지 않으며 네이버에 허용 URL 등록 필요 |
-| `ENABLE_EXPERIMENTAL_COREPACK`       | Vercel의 배포 대상 환경 빌드 설정                                        | 기존 packageManager로 pnpm 버전을 고정하는 플랫폼 설정                                               |
-| `VERCEL_TOKEN`                       | 지원 확인 후 GitHub Actions Secret만                                     | CLI 인증. 로컬 인증 파일을 복사하지 않음                                                             |
-| `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | 지원 확인 후 GitHub Actions Variables 또는 Secrets                       | 대상 팀과 프로젝트 식별. 대시보드에서 사용자가 확인                                                  |
+## 변경 이력
 
-`NEXT_PUBLIC_` 변수는 빌드 결과에 고정된다. GitHub Secrets에 저장만 해서는 Vercel 원격 빌드에 전달되지 않는다.
-사전 빌드 방식을 선택하면 Actions의 build 단계에서 명시적으로 주입해야 한다.
-서버 DB 값은 Vercel에만 두고 Actions에서 출력하거나 소스에 포함하지 않는다.
-
-## 지원 확인 후 수동 배포와 재배포 단계
-
-아래는 아직 구현하거나 실행하지 않은 절차다. 현재 Hobby 제한의 지원 확인 전에는 진행하지 않는다.
-
-1. Vercel에서 해당 저장소와 계정의 배포 허용 여부를 확인한다. 요금 변경이나 저장소 공개 전환은 별도 결정이다.
-2. 배포 workflow를 별도 검토한다. 트리거는 `workflow_dispatch`만 사용하고 push, PR 자동 실행과 production 옵션을 넣지 않는다. 권한은 `contents: read`로 제한한다.
-3. Node 26과 pnpm 12.26.0을 설치하고 frozen lockfile 설치, `pnpm check`를 수행한다. Vercel CLI 버전을 고정한다.
-4. 공식 외부 CI 절차의 `vercel pull --environment=preview`, `vercel build`, `vercel deploy --prebuilt` 순서를 검토한다. 이 단계는 원격 환경변수를 가져오므로 사용자 실행 시에만 허용한다. `--prod`는 사용하지 않는다.
-5. `NEXT_PUBLIC_NAVER_MAP_KEY_ID`를 build 단계의 환경변수로 주입하고 누락 시 값 출력 없이 실패시킨다. Preview DB와 지도 허용 도메인을 확인한다.
-6. 사용자가 Preview 실행을 승인한 후 수동 실행한다. `/`(→ `/landing`)와 지도 SDK 로딩, 허용 도메인, `/memos` 조회를 확인한다. 메모 쓰기는 별도 승인된 테스트 데이터로만 검증한다.
-7. 키 또는 빌드 변수를 바꾸면 새 빌드부터 같은 Preview 절차를 반복한다. 기존 산출물의 재사용으로 공개 키가 갱신되지는 않는다.
-8. Production 승격과 DB migration은 별도 승인과 검증 대상으로 남긴다.
-
-## 검증 범위
-
-독립 worktree에서 DB 환경변수 없이 frozen 설치, Prisma 생성, `pnpm check`, `pnpm build`가 통과했다.
-로컬 production 서버에서 `/`는 HTTP 200, 없는 경로는 HTTP 404였다.
-`/memos`는 빌드 시 동적 경로로 확인했으며 실제 DB 조회와 쓰기는 실행하지 않았다.
-지도 SDK PR #1은 포함하지 않았으므로 지도 키, SDK 로딩과 도메인 설정은 미검증이다.
-Vercel 빌드, 배포 URL, Actions 배포, 실제 DB 연결은 검증하지 않았다.
+2026-12-19 기존 문서는 비공개 저장소 연결 실패 당시의 준비 절차였다. 공개 전환 후에도 Git 연결과 배포 자격이 없어 main 1194e68과 운영 7ea32c1이 달랐다.
+운영 alias는 READY인 dpl_8b237RdD4jU8dTMuSQn1HXZcVsVR을 가리켰다. main 전용 환경을 만들고 CI 후속 작업과 모의 회귀 검사(`bash tests/vercel-production.sh`)를 추가했다. 최초 실제 승격 결과는 Actions와 GitHub production 배포 이력에서 확인한다.

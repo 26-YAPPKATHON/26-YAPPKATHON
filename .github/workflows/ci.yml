@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -24,6 +24,33 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: node --test tests/naver-maps.test.mjs
+      - run: bash tests/vercel-production.sh
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+
+  production:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == '26-YAPPKATHON/26-YAPPKATHON'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: https://noel-solo.vercel.app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+        with:
+          cache: false
+      - name: Install Vercel CLI
+        run: npm install --prefix "$RUNNER_TEMP/vc" --no-audit --no-fund vercel@69.5.1
+      - name: Stage, promote and verify main
+        run: |
+          export PATH="$RUNNER_TEMP/vc/node_modules/.bin:$PATH"
+          bash scripts/vercel-production.sh
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          NEXT_PUBLIC_NAVER_MAP_KEY_ID: ${{ secrets.NEXT_PUBLIC_NAVER_MAP_KEY_ID }}
+          VERCEL_TELEMETRY_DISABLED: "1"
