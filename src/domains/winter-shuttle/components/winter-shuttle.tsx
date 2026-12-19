@@ -1,284 +1,366 @@
 "use client";
-
-import { useSyncExternalStore, useState, useRef } from "react";
-
-import { ArrowLeft, BusFront, ChevronRight, Compass, RotateCcw, Ticket } from "lucide-react";
-import { FilterChips, MobileBottomSheet, MobileCard } from "@/components/mobile/mobile-controls";
+import { useRef, useState } from "react";
+import Image from "next/image";
+import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { BoardingPass, FestivalPoster, StatusBadge } from "./winter-ui";
-import { DEMO, FESTIVALS, PHASES, STOPS } from "../constants";
+import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
+import { MobileCarousel } from "@/components/mobile/mobile-carousel";
+import { CheckFilter } from "@/components/mobile/line-tabs";
+import { FESTIVALS, STOPS, PHASES } from "../constants";
+import { useBookings, routeId, closeRoute, type Route } from "../booking-store";
+import { APPLICATION_DEPOSIT, serviceGroupPolicy } from "../service-policy";
+import { shareFor, priceEstimate } from "../policy";
+import { tripSummary, roundTripError } from "../trip-utils";
+import { FestivalHero, FestivalPoster, BoardingPass } from "./winter-ui";
+import { TicketPreview } from "./ticket-preview";
+import { AppFooter } from "./app-footer";
 
-type Booking = { festival: string; stop: string; phase: number; created: boolean };
-const subscribe = (cb: () => void) => {
-  window.addEventListener("storage", cb);
-  window.addEventListener("snow-update", cb);
-  return () => {
-    window.removeEventListener("storage", cb);
-    window.removeEventListener("snow-update", cb);
-  };
-};
-const snapshot = () => {
-  try {
-    return localStorage.getItem(DEMO.key) || "";
-  } catch {
-    return "";
-  }
-};
-function read(raw: string): Booking[] {
-  try {
-    const data = JSON.parse(raw);
-    return Array.isArray(data)
-      ? data.filter(
-          (b): b is Booking =>
-            FESTIVALS.some((f) => f.id === b.festival) &&
-            STOPS.includes(b.stop) &&
-            Number.isInteger(b.phase) &&
-            b.phase >= 0 &&
-            b.phase <= 3 &&
-            typeof b.created === "boolean",
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 export default function WinterShuttle() {
+  const { state, transact, reset } = useBookings();
+  const events = [...FESTIVALS, ...state.events];
+  const [participateOpen, setParticipateOpen] = useState(false);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  const [stopOpen, setStopOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const top = () => scrollRef.current?.scrollTo({ top: 0 });
-  const raw = useSyncExternalStore(subscribe, snapshot, () => "");
-  const bookings = read(raw);
+  const scroll = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState("explore");
+  const [preview, setPreview] = useState<boolean | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [date, setDate] = useState<string>(FESTIVALS[0].date);
   const [stop, setStop] = useState<string>(STOPS[0]);
-  const [filter, setFilter] = useState("전체");
+  const [onlyOpen, setOnlyOpen] = useState(false);
+
   const [notice, setNotice] = useState("");
-  const festival = FESTIVALS.find((f) => f.id === selected);
-  const save = (next: Booking[]) => {
-    try {
-      localStorage.setItem(DEMO.key, JSON.stringify(next));
-      window.dispatchEvent(new Event("snow-update"));
-    } catch {
-      setNotice("저장 공간을 사용할 수 없어요. 브라우저 저장을 허용해 주세요.");
-    }
-  };
-  const join = () => {
-    if (!festival) return;
-    const latest = read(snapshot());
-    if (latest.some((b) => b.festival === festival.id)) {
-      setNotice("이미 참여한 축제예요. 내 여정에서 확인해 주세요.");
-      return;
-    }
-    save([
-      ...latest,
-      { festival: festival.id, stop, phase: stop === STOPS[0] ? 1 : 0, created: stop !== STOPS[0] },
-    ]);
-    setSelected(null);
-    setTab("journey");
-    top();
-  };
-  const advance = (id: string) =>
-    save(
-      read(snapshot()).map((b) =>
-        b.festival === id ? { ...b, phase: Math.min(3, b.phase + 1) } : b,
-      ),
-    );
+  const top = () => scroll.current?.scrollTo({ top: 0 });
   const navigate = (next: string) => {
     setTab(next);
     setSelected(null);
     setNotice("");
     top();
   };
-  const open = (id: string) => {
+  const open = (id: string, route?: Route) => {
+    const f = events.find((f) => f.id === id)!;
     setSelected(id);
-    setStop(STOPS[0]);
+    setDate(route?.date || f.date);
+    const mine = state.entries.find(
+      (e) => e.route === (route?.id || routeId(f.id, f.date, STOPS[0])),
+    );
+    setStop(mine?.preferredStop || route?.stop || STOPS[0]);
+    setNotice("");
     top();
   };
-  const eligible = (f: (typeof FESTIVALS)[number]) =>
-    filter === "전체" ||
-    (filter === "모집 중"
-      ? !bookings.some((b) => b.festival === f.id && b.phase === 3)
-      : f.tag === filter);
+  const festival = events.find((f) => f.id === selected);
+  const route =
+    festival && FESTIVALS.some((f) => f.id === festival.id)
+      ? state.routes.find((r) => r.id === routeId(festival.id, festival.date, STOPS[0]))
+      : undefined;
+  const scheduleError = festival
+    ? roundTripError(
+        date,
+        festival.time,
+        route?.returnDate ?? festival.returnDate ?? "",
+        festival.returnTime,
+      )
+    : "";
+  const detailPolicy = route || serviceGroupPolicy(festival?.id || "", stop);
+  const currentEntry = route ? state.entries.find((e) => e.route === route.id) : undefined;
+  const register = (id: string, travelDate: string, from: string) => {
+    let error = "";
+    const success = transact((s) => {
+      const f = FESTIVALS.find((f) => f.id === id);
+      if (!(f?.pickupStops || []).includes(from)) {
+        error = "희망 탑승지를 확인해 주세요.";
+        return s;
+      }
+      const existing = s.routes.find(
+        (r) => r.id === routeId(id, travelDate, STOPS[0]) && r.date === f?.date,
+      );
+      if (!existing) {
+        error = "편성된 왕복 일정만 신청할 수 있어요.";
+        return s;
+      }
+      const scheduleIssue = roundTripError(
+        existing.date,
+        f?.time || "",
+        existing.returnDate ?? f?.returnDate ?? "",
+        f?.returnTime || "",
+      );
+      if (scheduleIssue) {
+        error = scheduleIssue;
+        return s;
+      }
+      if (s.entries.some((e) => e.route === existing.id)) return s;
+      if (existing.closed || existing.count >= existing.max) {
+        error = "신청이 마감된 모집이에요.";
+        return s;
+      }
+      let next = { ...existing, count: existing.count + 1 };
+      if (next.count === next.max) next = closeRoute(next);
+      return {
+        ...s,
+        routes: s.routes.map((r) => (r.id === next.id ? next : r)),
+        entries: [
+          ...s.entries,
+          { route: next.id, order: next.count, owner: false, preferredStop: from },
+        ],
+      };
+    });
+    if (!success) {
+      setNotice("브라우저 저장 공간을 확인해 주세요.");
+      return;
+    }
+    if (error) {
+      setNotice(error);
+      return;
+    }
+    navigate("journey");
+  };
+  const includedEntries = state.entries.filter((e) => {
+    const r = state.routes.find((r) => r.id === e.route);
+    return r && r.phase === 3 && e.order <= r.confirmed;
+  });
+  const visibleRoutes = state.routes.filter((r) => {
+    return (
+      FESTIVALS.some((f) => routeId(f.id, f.date, STOPS[0]) === r.id) &&
+      (!onlyOpen || (!r.closed && r.count < r.max))
+    );
+  });
+  const rules = (min: number, max: number) => (
+    <p className="text-caption leading-relaxed text-content-subtle">
+      최소 {min}명, 최대 {max}명. 최소 충족 후 운영자가 마감하거나 최대 인원이 모이면 자동 마감해요.
+      마감 시 홀수이면 마지막 신청자 1명은 미확정으로 남고 비용 분담과 발권에서 제외돼요.
+    </p>
+  );
   return (
-    <div className="flex h-dvh items-center justify-center bg-muted">
+    <div className="flex h-dvh justify-center bg-muted">
       <div
         ref={setFrame}
         data-testid="phone-frame"
         className="relative flex h-full w-full max-w-120 transform flex-col overflow-hidden bg-background pt-safe-top"
       >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b px-4">
-          {selected ? (
-            <button
-              aria-label="축제 목록"
-              onClick={() => setSelected(null)}
-              className="flex items-center gap-2 text-sm"
-            >
-              <ArrowLeft className="size-5" />
-              축제 상세
-            </button>
-          ) : (
-            <button
-              aria-label="눈길 홈"
-              onClick={() => navigate("explore")}
-              className="flex items-center gap-1.5 text-xl font-bold"
-            >
-              <BusFront className="size-6" />
-              눈길
-            </button>
-          )}
-          <span className="text-xs text-muted-foreground">겨울 셔틀</span>
+        <header className="flex h-14 shrink-0 items-center justify-between border-b px-section">
+          <button
+            aria-label={selected ? "축제 목록" : "눈길 홈"}
+            title={selected ? "축제 목록" : "눈길 홈"}
+            onClick={() => (selected ? setSelected(null) : navigate("explore"))}
+            className="flex size-11 items-center justify-center"
+          >
+            {selected ? <ArrowLeft className="size-5" /> : <BusFront className="size-6" />}
+          </button>
         </header>
         <div
-          ref={scrollRef}
+          ref={scroll}
           data-testid="phone-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
           {notice && (
-            <p role="status" className="p-4 text-sm">
+            <p role="status" className="p-section text-sm">
               {notice}
             </p>
           )}
           {festival ? (
             <>
-              <div className="flex justify-center bg-muted py-6">
-                <FestivalPoster festival={festival} className="w-44" />
-              </div>
-              <section className="p-4">
-                <h1 className="text-xl leading-snug font-bold">{festival.title}</h1>
-                <p className="mt-2 text-sm text-muted-foreground">{festival.location}</p>
-                <p className="mt-5 text-2xl font-bold">
-                  {festival.fare.toLocaleString()}원{" "}
-                  <span className="text-sm font-normal text-muted-foreground">왕복 예상 / 1인</span>
+              <FestivalHero festival={festival} />
+              <section className="p-section">
+                <h1 className="text-xl font-bold">{festival.title}</h1>
+                <p className="mt-2 text-sm text-content-subtle">
+                  {festival.custom ? date : festival.period}
                 </p>
-                <dl className="my-5 space-y-3 border-y py-5 text-sm">
+                <p className="mt-1 text-sm text-content-subtle">{festival.location}</p>
+                <p className="mt-5 text-xl font-bold">
+                  대절 총액{" "}
+                  {route?.total || festival.fare * 12
+                    ? `${(route?.total || festival.fare * 12).toLocaleString()}원`
+                    : "견적 대기"}
+                </p>
+                <p className="mt-1 text-caption text-content-subtle">
+                  왕복 예상 / 마감 시 확정 인원으로 균등 분담 / 입장권 별도
+                </p>
+                <dl className="my-5 space-y-3 border-y py-4 text-sm">
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">운행 날짜</dt>
-                    <dd>{festival.date}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">가는 편 / 돌아오는 편</dt>
-                    <dd>
-                      {festival.time} / {festival.returnTime}
+                    <dt>가는 편</dt>
+                    <dd className="text-right">
+                      {date} {festival.time}
+                      <br />
+                      {stop}
                     </dd>
                   </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>오는 편</dt>
+                    <dd>
+                      {route?.returnDate || festival.returnDate || date} {festival.returnTime}
+                      <br />
+                      {festival.returnStop || festival.location}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt>현지 도착 예정</dt>
+                    <dd>{festival.arrivalTime}</dd>
+                  </div>
                 </dl>
-                <h2 className="mb-3 text-lg font-bold">탑승 정보를 선택해 주세요</h2>
-                <MobileBottomSheet
-                  container={frame}
-                  open={stopOpen}
-                  onOpenChange={setStopOpen}
-                  title="출발지 선택"
-                  description="탑승할 출발지를 선택해 주세요."
-                  trigger={
-                    <Button variant="outline" className="h-12 w-full justify-between">
-                      {stop}
-                      <ChevronRight className="size-4" />
-                    </Button>
-                  }
+                <h2 className="mb-3 font-bold">탑승 정보</h2>
+                <select
+                  aria-label="출발지 선택"
+                  disabled={!!currentEntry}
+                  value={stop}
+                  onChange={(e) => setStop(e.target.value)}
+                  className="h-12 w-full rounded-lg border bg-surface px-3"
                 >
-                  {STOPS.map((s) => (
-                    <Button
-                      key={s}
-                      variant={stop === s ? "secondary" : "ghost"}
-                      className="mb-2 h-12 w-full justify-start"
-                      onClick={() => {
-                        setStop(s);
-                        setStopOpen(false);
-                      }}
-                    >
-                      {s}
-                    </Button>
+                  {(festival.pickupStops || []).map((s) => (
+                    <option key={s}>{s}</option>
                   ))}
-                </MobileBottomSheet>
+                </select>
                 <div className="mt-5 border-t pt-4">
-                  <p className="text-sm font-semibold">
-                    {stop === STOPS[0]
-                      ? "한 명 더 모이면 모집 기준 충족"
-                      : "이 출발지의 첫 카드를 만들어 보세요"}
+                  <p className="mb-3 text-sm font-semibold">
+                    {route
+                      ? `${route.count}/${route.max}명 / ${route.closed ? "신청 마감" : PHASES[route.phase]}`
+                      : "현재 편성된 일정이 없어요"}
                   </p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {stop === STOPS[0]
-                      ? `${DEMO.seed}/${DEMO.threshold}명 참여 중`
-                      : `1명부터 모집을 시작해요. 기준 ${DEMO.threshold}명`}
-                  </p>
+                  {route?.closed && (
+                    <p className="mb-3 text-sm font-semibold">마감 확정 인원 {route.confirmed}명</p>
+                  )}
+                  {scheduleError && (
+                    <p className="mb-3 text-sm text-destructive">{scheduleError}</p>
+                  )}
+                  {rules(route?.min || detailPolicy.min, route?.max || detailPolicy.max)}
                 </div>
               </section>
             </>
           ) : tab === "explore" ? (
             <>
-              <button
-                onClick={() => open("lights")}
-                className="flex h-28 w-full items-center justify-between bg-secondary px-5 text-left"
-              >
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground">눈길 겨울 기획전</p>
-                  <p className="mt-1 text-lg leading-snug font-bold">크리스마스, 함께 떠나요</p>
-                </div>
-                <ChevronRight className="size-6 text-primary" />
-              </button>
-              <section className="py-7">
-                <div className="mb-4 flex items-center justify-between px-4">
-                  <h1 className="text-lg font-bold">이번 겨울 추천 셔틀</h1>
-                </div>
-                <div className="flex snap-x gap-3 overflow-x-auto px-4 pb-2">
-                  {FESTIVALS.map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => open(f.id)}
-                      className="w-40 shrink-0 snap-start text-left"
-                    >
-                      <FestivalPoster festival={f} className="w-full" />
-                      <p className="mt-2 truncate text-sm font-semibold">{f.title}</p>
-                      <p className="mt-1 text-sm font-bold">
-                        {f.fare.toLocaleString()}원{" "}
-                        <span className="font-normal text-muted-foreground">~</span>
+              <MobileCarousel
+                label="겨울 기획전"
+                items={FESTIVALS.map((f) => ({
+                  id: f.id,
+                  label: `${f.title} 기획전`,
+                  onSelect: () => open(f.id),
+                  content: (
+                    <div className="relative flex h-32 items-center bg-secondary px-5 pb-3">
+                      <p className="text-base leading-snug font-bold">
+                        {f.id === "lights" ? (
+                          <>
+                            크리스마스엔
+                            <br />
+                            담양 산타축제로 떠나요
+                          </>
+                        ) : f.id === "snow" ? (
+                          <>
+                            눈꽃 여행은
+                            <br />
+                            평창 대관령으로 떠나요
+                          </>
+                        ) : (
+                          <>
+                            크리스마스 마켓은
+                            <br />
+                            천안에서 만나요
+                          </>
+                        )}
                       </p>
-                    </button>
-                  ))}
+                      <Image
+                        src={
+                          f.id === "snow"
+                            ? "/illustrations/winter-clay-snow.webp"
+                            : f.id === "market"
+                              ? "/illustrations/winter-clay-market.webp"
+                              : "/illustrations/winter-clay.webp"
+                        }
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        width={96}
+                        height={96}
+                        className="pointer-events-none absolute top-2 right-3 size-24 object-contain"
+                      />
+                    </div>
+                  ),
+                }))}
+              />
+              <section className="py-6">
+                <div className="mb-2 flex items-center justify-between px-section">
+                  <h1 className="text-lg font-bold">함께 가는 모집</h1>
+                  <CheckFilter label="모집 중" checked={onlyOpen} onCheckedChange={setOnlyOpen} />
                 </div>
-              </section>
-              <section className="border-t-8 border-muted px-4 pt-6">
-                <h2 className="mb-4 text-lg font-bold">이달의 겨울 축제</h2>
-                <div className="mb-5">
-                  <FilterChips
-                    options={["전체", "모집 중", "크리스마스", "눈꽃 여행", "겨울 마켓"]}
-                    value={filter}
-                    onChange={setFilter}
+                {visibleRoutes.length ? (
+                  <MobileCarousel
+                    key={String(onlyOpen)}
+                    label="함께 가는 모집"
+                    peek
+                    items={visibleRoutes.map((r) => {
+                      const f = events.find((f) => f.id === r.festival)!;
+                      return {
+                        id: r.id,
+                        label: `${f.title} ${tripSummary(f, r.date, r.returnDate || f.returnDate || r.date)} ${r.stop} 모집`,
+                        onSelect: () => open(f.id, r),
+                        content: (
+                          <>
+                            <FestivalPoster festival={f} className="w-full" />
+                            <p className="mt-2 text-sm font-semibold text-primary">
+                              {r.count}/{r.max}명{r.closed ? " 신청 마감" : ""}
+                            </p>
+                            <p className="mt-1 truncate text-sm font-semibold">{f.title}</p>
+                            <p className="mt-1 truncate text-xs text-content-subtle">
+                              {tripSummary(f, r.date, r.returnDate || f.returnDate || r.date)} /{" "}
+                              {r.stop}
+                            </p>
+                          </>
+                        ),
+                      };
+                    })}
                   />
-                </div>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-6">
-                  {FESTIVALS.filter(eligible).map((f) => (
-                    <button key={f.id} onClick={() => open(f.id)} className="min-w-0 text-left">
-                      <FestivalPoster festival={f} className="w-full" />
-                      <p className="mt-2 text-sm leading-snug font-semibold">{f.title}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{f.date}</p>
-                      <p className="mt-2 text-sm font-bold">
-                        {f.fare.toLocaleString()}원{" "}
-                        <span className="text-xs font-normal text-muted-foreground">왕복 예상</span>
-                      </p>
-                      {bookings.some((b) => b.festival === f.id) && (
-                        <p className="mt-1 text-xs text-muted-foreground">신청 완료</p>
-                      )}
-                    </button>
-                  ))}
-                </div>
+                ) : (
+                  <p className="py-section text-caption text-content-subtle">
+                    조건에 맞는 축제가 없어요.
+                  </p>
+                )}
               </section>
             </>
           ) : (
-            <section className="p-4">
-              <h1 className="mb-2 text-xl font-bold">
-                {tab === "tickets" ? "내 탑승권" : "웨이팅 카드"}
-              </h1>
-              <p className="mb-5 text-sm text-muted-foreground">
-                {tab === "tickets"
-                  ? "확정된 여정을 확인해 주세요."
-                  : "모집부터 탑승 확정까지 확인해 주세요."}
-              </p>
-              {(tab === "tickets" ? bookings.filter((b) => b.phase === 3) : bookings).length ===
-                0 && (
-                <div className="py-14 text-center">
-                  <Ticket className="mx-auto mb-4 size-8 text-muted-foreground" />
+            <section className="p-section">
+              <div className="mb-5 flex items-center justify-between">
+                <h1 className="text-xl font-bold">{tab === "tickets" ? "내 탑승권" : "내 여정"}</h1>
+                {tab === "tickets" && (
+                  <div aria-label="탑승권 상태 미리보기" className="flex rounded-lg bg-muted p-1">
+                    {[false, true].map((after) => (
+                      <button
+                        key={String(after)}
+                        aria-pressed={(preview ?? includedEntries.length > 0) === after}
+                        onClick={() => setPreview(after)}
+                        className={`rounded-md px-3 py-2 text-xs ${(preview ?? includedEntries.length > 0) === after ? "bg-surface font-semibold text-content" : "text-content-subtle"}`}
+                      >
+                        {after ? "확정 후" : "확정 전"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {tab === "tickets" && (preview !== null || includedEntries.length === 0) ? (
+                <TicketPreview
+                  after={preview ?? false}
+                  container={frame}
+                  pending={
+                    preview === null && state.entries[0]
+                      ? (() => {
+                          const r = state.routes.find((r) => r.id === state.entries[0].route)!;
+                          const f = events.find((f) => f.id === r.festival)!;
+                          return {
+                            title: f.title,
+                            date: r.date,
+                            stop: state.entries[0].preferredStop || r.stop,
+                            schedule: `가는 편 ${f.time} / 오는 편 ${r.returnDate || f.returnDate} ${f.returnTime} ${f.returnStop || f.location}`,
+                            count: r.count,
+                            max: r.max,
+                            state: r.closed
+                              ? state.entries[0].order > r.confirmed
+                                ? "미확정"
+                                : "배차 대기"
+                              : "모집 중",
+                          };
+                        })()
+                      : undefined
+                  }
+                />
+              ) : null}
+              {tab !== "tickets" && state.entries.length === 0 && (
+                <div className="py-12 text-center">
                   <p className="mb-5 text-sm">
                     {tab === "tickets"
                       ? "아직 확정된 탑승권이 없어요"
@@ -292,120 +374,196 @@ export default function WinterShuttle() {
                   </Button>
                 </div>
               )}
-              <div className="space-y-5">
-                {bookings
-                  .filter((b) => tab !== "tickets" || b.phase === 3)
-                  .map((b) => {
-                    const f = FESTIVALS.find((f) => f.id === b.festival)!;
-                    if (b.phase === 3)
-                      return (
+              <div className="divide-y">
+                {(tab === "tickets"
+                  ? preview !== null
+                    ? []
+                    : includedEntries
+                  : state.entries
+                ).map((e) => {
+                  const r = state.routes.find((r) => r.id === e.route);
+                  if (!r) return null;
+                  const f = events.find((f) => f.id === r.festival)!;
+                  const excluded = r.closed && e.order > r.confirmed;
+                  const amount = r.closed
+                    ? shareFor(r.total, r.confirmed, e.order)
+                    : priceEstimate(r.total, r.min, r.max)?.average || 0;
+                  if (r.phase === 3 && !excluded)
+                    return (
+                      <div key={r.id} className="py-5">
+                        <p className="mb-3 text-sm">확정 분담금 {amount.toLocaleString()}원</p>
                         <BoardingPass
-                          key={b.festival}
-                          festival={f}
-                          stop={b.stop}
+                          festival={{ ...f, returnDate: r.returnDate || f.returnDate }}
+                          stop={e.preferredStop || r.stop}
+                          date={r.date}
+                          container={frame}
+                          participants={r.confirmed}
+                          festive={tab === "tickets"}
                           onView={tab === "tickets" ? undefined : () => navigate("tickets")}
                         />
-                      );
-                    return (
-                      <MobileCard key={b.festival} className="p-4">
-                        <div className="flex gap-4">
-                          <FestivalPoster festival={f} className="w-20 shrink-0" />
-                          <div>
-                            <StatusBadge phase={b.phase} />
-                            <h2 className="mt-2 text-base font-bold">{f.title}</h2>
-                            <p className="mt-2 text-xs text-muted-foreground">{f.date}</p>
-                          </div>
-                        </div>
-                        <p className="mt-5 text-sm">
-                          {b.stop} → {f.location}
-                        </p>
-                        <p className="mt-2 text-sm text-muted-foreground">
-                          {f.time} 출발 / {f.fare.toLocaleString()}원 예상
-                        </p>
-                        <div className="mt-5 border-t pt-4">
-                          <div className="flex justify-between text-sm font-semibold">
-                            <span>{PHASES[b.phase]}</span>
-                            <span>
-                              {b.phase === 0 ? 1 : DEMO.threshold}/{DEMO.threshold}명 참여
-                            </span>
-                          </div>
-                          <div
-                            role="progressbar"
-                            aria-label="참여 인원"
-                            aria-valuemin={0}
-                            aria-valuemax={DEMO.threshold}
-                            aria-valuenow={b.phase === 0 ? 1 : DEMO.threshold}
-                            className="mt-3 h-1.5 overflow-hidden rounded-full bg-border"
-                          >
-                            <div
-                              className={`h-full bg-primary ${b.phase === 0 ? "w-1/8" : "w-full"}`}
-                            />
-                          </div>
-                        </div>
-                        <ol className="my-5 flex justify-between text-xs">
-                          {PHASES.map((p, i) => (
-                            <li
-                              key={p}
-                              className={
-                                i <= b.phase
-                                  ? "font-semibold text-primary"
-                                  : "text-muted-foreground"
-                              }
-                            >
-                              {p}
-                            </li>
-                          ))}
-                        </ol>
-                        <Button className="h-12 w-full" onClick={() => advance(b.festival)}>
-                          {b.phase === 0
-                            ? "동행 7명 추가하기"
-                            : b.phase === 1
-                              ? "기사 연결하기"
-                              : "탑승 확정하기"}
-                        </Button>
-                      </MobileCard>
+                      </div>
                     );
-                  })}
+                  return (
+                    <article key={r.id} className="py-5">
+                      <h2 className="text-lg font-bold">{f.title}</h2>
+                      <p className="mt-2 text-sm text-content-subtle">
+                        {tripSummary(f, r.date, r.returnDate || f.returnDate || r.date)} / {r.stop}
+                      </p>
+                      <p className="mt-2 text-sm">
+                        희망 탑승지 {e.preferredStop || r.stop} / {f.time} 출발 / {f.returnTime}{" "}
+                        귀가 / {f.returnStop || f.location}
+                      </p>
+                      <div className="my-4 border-y py-4">
+                        <p className="flex justify-between text-sm font-semibold">
+                          <span>{excluded ? "미확정" : PHASES[r.phase]}</span>
+                          <span>
+                            {r.count}/{r.max}명 참여
+                          </span>
+                        </p>
+                        <progress
+                          aria-label="참여 인원"
+                          value={r.count}
+                          max={r.max}
+                          className="mt-3 h-1.5 w-full progress-count"
+                        />
+                        <p className="mt-2 text-caption text-content-subtle">
+                          최소 {r.min}명 / 최대 {r.max}명
+                        </p>
+                      </div>
+                      <p className="text-sm">
+                        대절 총액 {r.total ? r.total.toLocaleString() + "원" : "견적 대기"}
+                      </p>
+                      <p className="mt-2 text-sm">
+                        {r.closed
+                          ? `확정 분담 인원 ${r.confirmed}명`
+                          : "최종 분담 인원은 모집 마감 시 정해져요."}
+                      </p>
+                      <p className="mt-2 text-sm">
+                        {excluded
+                          ? "비용 분담과 발권 대상이 아니에요."
+                          : r.total
+                            ? `${r.closed ? "확정" : "1인 예상 평균"} 분담금 ${amount.toLocaleString()}원`
+                            : "견적 대기"}
+                      </p>
+                      {r.closed && r.count % 2 === 1 && (
+                        <p className="mt-3 text-caption text-content-subtle">
+                          마지막 신청자 1명은 미확정으로 남아요.
+                        </p>
+                      )}
+                      <p className="mt-2 text-caption text-content-subtle">
+                        원 단위 나머지는 신청 순서대로 1원씩 나눠 총액과 일치해요.
+                      </p>
+                      <p className="my-4 text-caption leading-relaxed text-content-subtle">
+                        {!r.closed
+                          ? "참여 신청이 완료됐어요. 운영자가 모집을 마감하거나 최대 인원이 모일 때까지 기다려 주세요."
+                          : excluded
+                            ? "이번 운행의 확정 명단에 포함되지 않았어요."
+                            : "기사님과 차량이 정해지면 탑승권에서 확인할 수 있어요."}
+                      </p>
+                    </article>
+                  );
+                })}
               </div>
             </section>
           )}
-          <footer className="mt-8 border-t px-4 py-6 text-xs text-muted-foreground">
-            <p>눈길 / 겨울 축제 셔틀</p>
-
-            <Button
-              size="sm"
-              variant="ghost"
-              className="mt-3"
-              onClick={() => {
-                if (window.confirm("저장한 모든 여정을 지우고 처음부터 시작할까요?")) {
-                  save([]);
-                  navigate("explore");
-                }
-              }}
-            >
-              <RotateCcw />
-              초기화
-            </Button>
-          </footer>
+          <AppFooter
+            container={frame}
+            festival={festival}
+            onReset={() => {
+              reset();
+              navigate("explore");
+            }}
+          />
         </div>
         {festival && (
-          <div data-testid="participation-cta" className="shrink-0 border-t bg-background p-3">
-            <Button
-              disabled={bookings.some((b) => b.festival === festival.id)}
-              onClick={join}
-              className="h-12 w-full rounded-lg"
-            >
-              {bookings.some((b) => b.festival === festival.id)
-                ? "이미 참여한 축제입니다"
-                : stop === STOPS[0]
-                  ? "기존 카드에 1명 참여하기"
-                  : "새 웨이팅 카드 만들기"}
-            </Button>
+          <div data-testid="participation-cta" className="shrink-0 border-t bg-surface p-3">
+            {currentEntry ? (
+              <Button className="h-12 w-full" onClick={() => navigate("journey")}>
+                내 여정 확인
+              </Button>
+            ) : (
+              <MobileBottomSheet
+                container={frame}
+                open={participateOpen}
+                onOpenChange={setParticipateOpen}
+                title="참여 신청"
+                description="신청할 여정을 확인해 주세요."
+                footer={
+                  <Button
+                    className="h-12 w-full"
+                    disabled={!!scheduleError}
+                    onClick={() => {
+                      register(festival.id, date, stop);
+                      setParticipateOpen(false);
+                    }}
+                  >
+                    참여 신청하기
+                  </Button>
+                }
+                trigger={
+                  <Button
+                    className="h-12 w-full"
+                    disabled={!route || route.closed || !!scheduleError}
+                  >
+                    {route?.closed
+                      ? "신청 마감"
+                      : route
+                        ? "기존 모집에 참여하기"
+                        : "편성 일정 없음"}
+                  </Button>
+                }
+              >
+                <h2 className="text-lg font-bold">{festival.title}</h2>
+                <p className="mt-3 text-sm">
+                  {tripSummary(festival, date, route?.returnDate || festival.returnDate || date)}
+                </p>
+                <p className="mt-2 text-sm">
+                  가는 편 {date} {festival.time} / {stop}
+                </p>
+                <p className="mt-2 text-sm">
+                  오는 편 {route?.returnDate ?? festival.returnDate} {festival.returnTime} /{" "}
+                  {festival.returnStop || festival.location}
+                </p>
+                <p className="my-4 text-lg font-bold">
+                  {route?.total || festival.fare
+                    ? `대절 총액 ${(route?.total || festival.fare * 12).toLocaleString()}원`
+                    : "견적 대기"}
+                </p>
+                {(() => {
+                  const estimate = priceEstimate(
+                    route?.total || festival.fare * 12,
+                    route?.min || detailPolicy.min,
+                    route?.max || detailPolicy.max,
+                  );
+                  return estimate ? (
+                    <p className="mb-4 text-sm">
+                      1인 예상 평균 {estimate.average.toLocaleString()}원
+                      {estimate.count > 1 && (
+                        <span className="mt-1 block text-caption text-content-subtle">
+                          {estimate.low.toLocaleString()}~{estimate.high.toLocaleString()}원 /
+                          인원별 예상 요금의 평균
+                        </span>
+                      )}
+                    </p>
+                  ) : null;
+                })()}
+                {rules(route?.min || detailPolicy.min, route?.max || detailPolicy.max)}
+                <p className="my-4 text-sm">
+                  신청 보증금 1인 {APPLICATION_DEPOSIT.toLocaleString()}원
+                  <span className="mt-1 block text-caption text-content-subtle">
+                    왕복 예상 분담금과 별도 / 환불과 차감 기준은 안내 예정
+                  </span>
+                </p>
+                <p className="my-4 text-caption text-content-subtle">
+                  신청 후에도 배차 전에는 미확정이에요. 동행과의 교류는 선택이에요.
+                </p>
+              </MobileBottomSheet>
+            )}
           </div>
         )}
         <nav
           aria-label="주 메뉴"
-          className="box-content grid h-16 shrink-0 grid-cols-3 border-t bg-background pb-safe-bottom"
+          className="box-content grid h-16 shrink-0 grid-cols-3 border-t bg-surface pb-safe-bottom"
         >
           {[
             { id: "explore", label: "축제 탐색", Icon: Compass },
@@ -416,7 +574,7 @@ export default function WinterShuttle() {
               key={id}
               aria-current={tab === id ? "page" : undefined}
               onClick={() => navigate(id)}
-              className={`flex flex-col items-center justify-center gap-1 text-xs ${tab === id ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+              className={`flex flex-col items-center justify-center gap-1 text-xs ${tab === id ? "font-semibold text-primary" : "text-content-subtle"}`}
             >
               <Icon className="size-5" />
               {label}

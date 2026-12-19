@@ -1,6 +1,5 @@
 "use client";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Sheet,
@@ -19,35 +18,11 @@ export function MobileCard({
   className?: string;
 }) {
   return (
-    <Card className={`gap-0 overflow-hidden rounded-xl py-0 shadow-none ${className}`}>
+    <Card
+      className={`gap-0 overflow-hidden rounded-xl bg-surface py-0 text-content shadow-none ${className}`}
+    >
       {children}
     </Card>
-  );
-}
-export function FilterChips({
-  options,
-  value,
-  onChange,
-}: {
-  options: readonly string[];
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div aria-label="행사 필터" className="flex gap-2 overflow-x-auto pb-1">
-      {options.map((option) => (
-        <Button
-          key={option}
-          size="sm"
-          variant={value === option ? "default" : "outline"}
-          aria-pressed={value === option}
-          className="rounded-full"
-          onClick={() => onChange(option)}
-        >
-          {option}
-        </Button>
-      ))}
-    </div>
   );
 }
 export function MobileBottomSheet({
@@ -58,6 +33,7 @@ export function MobileBottomSheet({
   children,
   open,
   onOpenChange,
+  footer,
 }: {
   container: HTMLElement | null;
   trigger: ReactNode;
@@ -66,6 +42,7 @@ export function MobileBottomSheet({
   children: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  footer?: ReactNode;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -73,13 +50,16 @@ export function MobileBottomSheet({
       <SheetContent
         container={container}
         side="bottom"
-        className="absolute max-h-3/4 rounded-t-2xl"
+        className="absolute max-h-3/4 rounded-t-2xl pb-safe-bottom"
       >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        <div className="overflow-y-auto px-4 pb-6">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-section pb-6">
+          {children}
+        </div>
+        {footer && <div className="shrink-0 border-t bg-surface px-section py-3">{footer}</div>}
       </SheetContent>
     </Sheet>
   );
