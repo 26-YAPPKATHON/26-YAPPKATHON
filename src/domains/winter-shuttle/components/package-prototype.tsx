@@ -1646,7 +1646,10 @@ function LiveJourneys({
               {
                 recruiting: "모집 중",
                 waiting_dispatch: "배차 대기",
-                balance_due: "잔금 납부 대기",
+                balance_due:
+                  e.payment.balance === "paid"
+                    ? "잔금 납부 완료 / 좌석 배정 대기"
+                    : "잔금 납부 대기",
                 ticketed: "탑승 확정",
                 cancelled: "신청 취소",
               }[e.status]
@@ -1669,7 +1672,7 @@ function LiveJourneys({
                 className="mt-4 w-full"
                 onClick={() => onBalance(e.applicationId)}
               >
-                잔금 테스트 결제
+                {e.payment.balance === "paid" ? "좌석 배정 다시 확인" : "잔금 테스트 결제"}
               </Button>
             </>
           )}

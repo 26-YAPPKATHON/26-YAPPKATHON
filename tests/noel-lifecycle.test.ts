@@ -75,7 +75,7 @@ test("잔금 만료 상태는 오류 응답 후에도 저장", async () => {
   assert.equal(a.cancelReason, "balance_expired");
   assert.equal(a.refund, "requested");
 });
-test("홀수는 마지막 보증금 결제자 제외 후 인접석, 비공개", async () => {
+test("홀수 대기는 추가 취소나 인원 차감 없이 유지", async () => {
   const s = await setup();
   await api(`demo/festivals/${s.id}/fill`, "POST", undefined, s.cookie);
   await api(`demo/festivals/${s.id}/dispatch`, "POST", undefined, s.cookie);
@@ -91,15 +91,27 @@ test("홀수는 마지막 보증금 결제자 제외 후 인접석, 비공개", 
     where: { id: s.id },
     data: { registeredCount: { decrement: 1 } },
   });
-  await api(`me/applications/${s.app}/balance`, "POST", undefined, s.cookie);
+  await api(
+    `me/applications/${s.app}/sleigh`,
+    "POST",
+    [{ id: "pinecone", x: 150, y: 150 }],
+    s.cookie,
+  );
+  const paid = await api(`me/applications/${s.app}/balance`, "POST", undefined, s.cookie);
+  assert.equal(paid.data.payment.balance, "paid");
+  assert.equal(paid.data.hasTicket, false);
   const last = await db.application.findUniqueOrThrow({ where: { id: all[3].id } });
-  assert.equal(last.cancelReason, "odd_number");
+  assert.equal(last.cancelReason, null);
+  assert.equal(last.balancePaid, false);
   assert.equal(last.seat, null);
   const ticketed = await db.application.findMany({
     where: { packageId: s.id, status: "ticketed" },
   });
-  assert.equal(ticketed.length, 2);
-  assert.equal(ticketed[0].seat, ticketed[1].mateSeat);
+  assert.equal(ticketed.length, 0);
+  assert.equal(
+    (await db.travelPackage.findUniqueOrThrow({ where: { id: s.id } })).registeredCount,
+    3,
+  );
 });
 test("로컬 환불 완료 이벤트 재시도는 한 번만 처리", async () => {
   const s = await setup();

@@ -91,6 +91,28 @@ test("concurrent duplicate deposit, full capacity, auth, ticket and balance repl
   assert.equal((await call(`me/applications/${id}`, "DELETE", null, a)).status, 409);
   assert.equal((await call(`me/applications/${id}/balance`, "POST", null, a)).status, 409);
   assert.equal((await call(`demo/festivals/${small}/dispatch`, "POST", null, a)).status, 200);
+  const other = next[0].status === 201 ? b : c;
+  const otherId = next.find((r) => r.status === 201).data.applicationId;
+  for (const [app, cookie] of [
+    [id, a],
+    [otherId, other],
+  ]) {
+    assert.equal(
+      (
+        await call(
+          "me/applications/" + app + "/sleigh",
+          "POST",
+          [{ id: "pinecone", x: 150, y: 150 }],
+          cookie,
+        )
+      ).status,
+      200,
+    );
+  }
+  assert.equal(
+    (await call("me/applications/" + otherId + "/balance", "POST", null, other)).data.hasTicket,
+    false,
+  );
   const paid = await Promise.all(
     Array.from({ length: 3 }, () => call(`me/applications/${id}/balance`, "POST", null, a)),
   );
@@ -129,8 +151,9 @@ test("demo fill dispatch and balance", async () => {
     );
   assert.equal((await call(`demo/festivals/${medium}/dispatch`, "POST", null, c)).status, 200);
   assert.equal(
-    (await call(`me/applications/${a.data.applicationId}/balance`, "POST", null, c)).data.hasTicket,
-    true,
+    (await call(`me/applications/${a.data.applicationId}/balance`, "POST", null, c)).data.error
+      .code,
+    "SLEIGH_REQUIRED",
   );
 });
 test("CSRF and invalid JSON", async () => {
