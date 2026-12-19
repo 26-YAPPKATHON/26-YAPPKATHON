@@ -15,3 +15,95 @@ model Memo {
 
   @@map("memos")
 }
+
+model Festival {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title      String
+  titleKey   String?         @default(dbgenerated()) @map("title_key")
+  edition    String
+  region     String
+  venue      String
+  startDate  DateTime        @map("start_date") @db.Date
+  endDate    DateTime        @map("end_date") @db.Date
+  sourceUrl  String          @map("source_url")
+  verifiedAt DateTime        @default(now()) @map("verified_at") @db.Timestamptz
+  packages   TravelPackage[]
+
+  @@unique([titleKey, region, startDate, endDate], map: "festivals_identity")
+  @@map("festivals")
+}
+
+model TravelPackage {
+  id                      String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  festivalId              String        @map("festival_id") @db.Uuid
+  festival                Festival      @relation(fields: [festivalId], references: [id])
+  scheduleStatus          String        @default("unplanned") @map("schedule_status")
+  recruitmentStatus       String        @default("unavailable") @map("recruitment_status")
+  originCity              String        @default("서울") @map("origin_city")
+  visitDate               DateTime?     @map("visit_date") @db.Date
+  outboundOriginStop      String?       @map("outbound_origin_stop")
+  outboundDestinationStop String?       @map("outbound_destination_stop")
+  returnOriginStop        String?       @map("return_origin_stop")
+  returnDestinationStop   String?       @map("return_destination_stop")
+  outboundDepartureAt     DateTime?     @map("outbound_departure_at") @db.Timestamptz
+  outboundArrivalAt       DateTime?     @map("outbound_arrival_at") @db.Timestamptz
+  returnDepartureAt       DateTime?     @map("return_departure_at") @db.Timestamptz
+  returnArrivalAt         DateTime?     @map("return_arrival_at") @db.Timestamptz
+  roundTripFareKrw        Int?          @map("round_trip_fare_krw")
+  recruitmentTarget       Int?          @map("recruitment_target")
+  capacity                Int?
+  recruitmentDeadline     DateTime?     @map("recruitment_deadline") @db.Timestamptz
+  registeredCount         Int           @default(0) @map("registered_count")
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  category                String        @default("christmas")
+  ageMin                  Int           @default(20) @map("age_min")
+  ageMax                  Int           @default(39) @map("age_max")
+  balanceDueAt            DateTime?     @map("balance_due_at") @db.Timestamptz
+  dispatchStatus          String        @default("pending") @map("dispatch_status")
+  stops                   Json          @default("[]")
+  applications            Application[]
+
+  @@unique([festivalId, outboundDepartureAt, outboundOriginStop], map: "travel_fixed_departure_identity")
+  @@map("festival_travel_packages")
+}
+
+model Account {
+  id           String        @id @default(uuid()) @db.Uuid
+  birthYear    Int           @map("birth_year")
+  profile      Json?
+  sessions     Session[]
+  applications Application[]
+
+  @@map("noel_accounts")
+}
+
+model Session {
+  token     String   @id
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id])
+  expiresAt DateTime @db.Timestamptz
+
+  @@map("noel_sessions")
+}
+
+model Application {
+  id              String        @id @default(uuid()) @db.Uuid
+  accountId       String        @db.Uuid
+  account         Account       @relation(fields: [accountId], references: [id])
+  packageId       String        @db.Uuid
+  package         TravelPackage @relation(fields: [packageId], references: [id])
+  stopId          String
+  status          String        @default("recruiting")
+  depositPaid     Boolean       @default(true)
+  balancePaid     Boolean       @default(false)
+  cancelReason    String?
+  refund          String?
+  seat            String?
+  mateSeat        String?
+  ticketReference String        @unique @default(uuid())
+  createdAt       DateTime      @default(now()) @db.Timestamptz
+
+  @@unique([accountId, packageId])
+  @@unique([packageId, seat])
+  @@map("noel_applications")
+}

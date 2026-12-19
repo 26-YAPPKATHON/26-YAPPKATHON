@@ -1,0 +1,593 @@
+import "server-only";
+import { productionRead } from "./production";
+import { randomBytes } from "node:crypto";
+import { db } from "@/lib/db";
+import type { Prisma, TravelPackage, Festival, Application } from "@/generated/prisma/client";
+import { ApiError, profileInput, type Profile } from "./validation";
+import { match } from "./matching";
+import { errorStatus } from "./constants";
+type Tx = Prisma.TransactionClient;
+type Package = TravelPackage & { festival: Festival };
+const loopback = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+export function localDemo(request: Request) {
+  try {
+    return (
+      process.env.NODE_ENV !== "production" &&
+      process.env.NOEL_LOCAL_DEMO === "1" &&
+      loopback(new URL(process.env.DATABASE_URL ?? "").hostname) &&
+      loopback(new URL(request.url).hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+async function account(request: Request, optional = false) {
+  const token = request.headers
+    .get("cookie")
+    ?.split(";")
+    .map((s) => s.trim())
+    .find((s) => s.startsWith("noel_session="))
+    ?.slice(13);
+  const s = token
+    ? await db.session.findUnique({ where: { token }, include: { account: true } })
+    : null;
+  if (s && s.expiresAt > new Date()) return s.account;
+  if (optional) return null;
+  throw new ApiError("UNAUTHORIZED");
+}
+async function body(request: Request) {
+  try {
+    const text = await request.text();
+    if (text.length > 8192) throw 0;
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError("INVALID_INPUT");
+  }
+}
+function legs(p: Package) {
+  return {
+    outbound: {
+      origin: p.outboundOriginStop,
+      destination: p.outboundDestinationStop,
+      departAt: p.outboundDepartureAt,
+      arriveAt: p.outboundArrivalAt,
+    },
+    return: {
+      origin: p.returnOriginStop,
+      destination: p.returnDestinationStop,
+      departAt: p.returnDepartureAt,
+      arriveAt: p.returnArrivalAt,
+    },
+  };
+}
+function card(p: Package, applied = false) {
+  return {
+    id: p.id,
+    title: p.festival.title,
+    category: p.category,
+    imageUrl: null,
+    date: p.visitDate?.toISOString().slice(0, 10) ?? null,
+    departureRegion: p.originCity,
+    fare: p.roundTripFareKrw,
+    ageMin: p.ageMin,
+    ageMax: p.ageMax,
+    joined: p.registeredCount,
+    target: p.recruitmentTarget,
+    capacity: p.capacity,
+    status:
+      p.recruitmentStatus === "open"
+        ? "recruiting"
+        : p.dispatchStatus === "confirmed"
+          ? "confirmed"
+          : p.recruitmentStatus,
+    applied,
+  };
+}
+function payment(a: Application) {
+  return {
+    deposit: a.depositPaid ? "paid" : "not_yet",
+    balance: a.balancePaid ? "paid" : "not_yet",
+  };
+}
+function application(a: Application, p: Package) {
+  return {
+    applicationId: a.id,
+    status: a.status,
+    payment: {
+      ...payment(a),
+      balanceAmount: (p.roundTripFareKrw ?? 10000) - 10000,
+      balanceDueAt: p.balanceDueAt,
+    },
+    festival: { ...card(p), deadlineAt: p.recruitmentDeadline },
+    stop: (p.stops as { id: string; name: string }[]).find((s) => s.id === a.stopId),
+    cancelReason: a.cancelReason,
+    refund: a.refund,
+    refundReview: a.refund === "requested" ? "pending" : null,
+    hasTicket: a.status === "ticketed",
+  };
+}
+async function locked<T>(id: string, fn: (tx: Tx, p: Package) => Promise<T>) {
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM festival_travel_packages WHERE id=${id}::uuid FOR UPDATE`;
+    const p = await tx.travelPackage.findUnique({ where: { id }, include: { festival: true } });
+    if (!p) throw new ApiError("NOT_FOUND");
+    return fn(tx, p);
+  });
+}
+async function cancel(tx: Tx, id: string, reason: string) {
+  return tx.application.update({
+    where: { id },
+    data: { status: "cancelled", cancelReason: reason, refund: "requested" },
+  });
+}
+async function reconcile(tx: Tx, p: Package) {
+  if (
+    p.recruitmentStatus === "open" &&
+    p.recruitmentDeadline &&
+    p.recruitmentDeadline <= new Date()
+  ) {
+    await tx.application.updateMany({
+      where: { packageId: p.id, status: { not: "cancelled" } },
+      data: { status: "cancelled", cancelReason: "not_enough_people", refund: "requested" },
+    });
+    await tx.travelPackage.update({
+      where: { id: p.id },
+      data: { recruitmentStatus: "cancelled", registeredCount: 0 },
+    });
+  } else if (p.balanceDueAt && p.balanceDueAt <= new Date()) {
+    const expired = await tx.application.updateMany({
+      where: { packageId: p.id, status: "balance_due", balancePaid: false },
+      data: { status: "cancelled", cancelReason: "balance_expired", refund: "requested" },
+    });
+    if (expired.count)
+      await tx.travelPackage.update({
+        where: { id: p.id },
+        data: { registeredCount: { decrement: expired.count } },
+      });
+  }
+}
+export async function handle(request: Request, path: string[]): Promise<Response> {
+  try {
+    const method = request.method;
+    const resourceId =
+      path[0] === "festivals"
+        ? path[1]
+        : path[0] === "me" && path[1] === "applications"
+          ? path[2]
+          : path[0] === "demo" && path[1] === "festivals"
+            ? path[2]
+            : undefined;
+    if (
+      resourceId &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resourceId)
+    )
+      throw new ApiError("NOT_FOUND");
+    if (process.env.NODE_ENV === "production") {
+      if (path[0] === "demo") throw new ApiError("NOT_FOUND");
+      if (path[0] === "me" || (path[0] === "festivals" && method !== "GET"))
+        throw new ApiError("UNAUTHORIZED");
+      if (path[0] === "festivals" && method === "GET" && path.length <= 2)
+        return json(await productionRead(request, path));
+      throw new ApiError("NOT_FOUND");
+    }
+    if (!["GET", "HEAD"].includes(method)) {
+      const origin = request.headers.get("origin");
+      if (!origin || new URL(origin).host !== request.headers.get("host"))
+        throw new ApiError("FORBIDDEN");
+    }
+    if (path.join("/") === "demo/session" && method === "POST") {
+      if (!localDemo(request)) throw new ApiError("NOT_FOUND");
+      const input = await body(request);
+      if (
+        !Number.isInteger(input.birthYear) ||
+        input.birthYear < 1900 ||
+        input.birthYear > new Date().getUTCFullYear()
+      )
+        throw new ApiError("INVALID_INPUT");
+      const a = await db.account.create({ data: { birthYear: input.birthYear } });
+      const token = randomBytes(32).toString("hex");
+      await db.session.create({
+        data: { token, accountId: a.id, expiresAt: new Date(Date.now() + 86400000) },
+      });
+      return Response.json(
+        { authenticated: true },
+        {
+          headers: {
+            "Set-Cookie": `noel_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400`,
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
+    const publicRead = path[0] === "festivals" && method === "GET";
+    const user = await account(request, publicRead);
+    if (path[0] === "me" && path[1] === "profile" && path.length === 2) {
+      if (method === "GET") return json({ profile: user!.profile });
+      if (method === "PUT") {
+        const profile = profileInput(await body(request));
+        await db.account.update({ where: { id: user!.id }, data: { profile } });
+        return json({ profile });
+      }
+    }
+    if (path[0] === "festivals" && method === "GET") {
+      const category = new URL(request.url).searchParams.get("category");
+      const query = new URL(request.url).searchParams.get("q")?.trim();
+      const region = new URL(request.url).searchParams.get("departureRegion");
+      if (category && !["christmas", "snow", "market"].includes(category))
+        throw new ApiError("INVALID_INPUT");
+      if (path.length === 1) {
+        const rows = await db.travelPackage.findMany({
+          where: {
+            ...(category ? { category } : {}),
+            ...(query ? { festival: { title: { contains: query, mode: "insensitive" } } } : {}),
+            ...(region ? { originCity: region } : {}),
+          },
+          include: {
+            festival: true,
+            applications: {
+              where: { accountId: user?.id ?? "00000000-0000-0000-0000-000000000000" },
+            },
+          },
+        });
+        return json({
+          festivals: rows.map((p) =>
+            card(
+              p,
+              p.applications.some((a) => a.status !== "cancelled"),
+            ),
+          ),
+        });
+      }
+      if (path.length === 2) {
+        const p = await db.travelPackage.findUnique({
+          where: { id: path[1] },
+          include: { festival: true },
+        });
+        if (!p) throw new ApiError("NOT_FOUND");
+        return json({
+          ...card(
+            p,
+            !!user &&
+              !!(await db.application.findFirst({
+                where: { accountId: user.id, packageId: p.id, status: { not: "cancelled" } },
+              })),
+          ),
+          destination: p.festival.region,
+          place: p.festival.venue,
+          deadlineAt: p.recruitmentDeadline,
+          deposit: 10000,
+          balance: p.roundTripFareKrw === null ? null : p.roundTripFareKrw - 10000,
+          description: "서울 출발 왕복 패키지. 도착 후 일정은 자유예요.",
+          source: p.festival.sourceUrl,
+          stops: p.stops,
+          tripType: "서울 출발 왕복 패키지",
+          ...legs(p),
+        });
+      }
+    }
+    if (
+      path[0] === "festivals" &&
+      path[2] === "applications" &&
+      path.length === 3 &&
+      method === "POST"
+    ) {
+      const input = await body(request);
+      if (typeof input.stopId !== "string") throw new ApiError("INVALID_INPUT");
+      const result = await locked(path[1], async (tx, p) => {
+        const existing = await tx.application.findUnique({
+          where: { accountId_packageId: { accountId: user!.id, packageId: p.id } },
+        });
+        if (existing) {
+          if (existing.status === "cancelled") throw new ApiError("ALREADY_APPLIED");
+          return {
+            applicationId: existing.id,
+            status: existing.status,
+            payment: payment(existing),
+            festival: card(p),
+          };
+        }
+        if (!user!.profile) throw new ApiError("ONBOARDING_REQUIRED");
+        if (
+          /^(서울|경기|인천)/.test(p.festival.region) ||
+          p.roundTripFareKrw === null ||
+          p.roundTripFareKrw < 10000
+        )
+          throw new ApiError("INVALID_STATE");
+        const replacement =
+          input.replacement === true &&
+          localDemo(request) &&
+          p.recruitmentStatus === "closed" &&
+          !!p.recruitmentTarget &&
+          p.registeredCount < p.recruitmentTarget &&
+          !(await tx.application.count({ where: { packageId: p.id, status: "ticketed" } })) &&
+          !!p.outboundDepartureAt &&
+          p.outboundDepartureAt > new Date();
+        const age = new Date().getUTCFullYear() - user!.birthYear;
+        if (age < p.ageMin || age > p.ageMax) throw new ApiError("AGE_NOT_ALLOWED");
+        if (
+          (!replacement && p.recruitmentStatus !== "open") ||
+          p.scheduleStatus !== "confirmed" ||
+          !p.recruitmentDeadline ||
+          (!replacement && p.recruitmentDeadline <= new Date())
+        )
+          throw new ApiError(p.recruitmentStatus === "closed" ? "FESTIVAL_FULL" : "INVALID_STATE");
+        if (!p.recruitmentTarget || p.registeredCount >= p.recruitmentTarget)
+          throw new ApiError("FESTIVAL_FULL");
+        if (!(p.stops as { id: string }[]).some((s) => s.id === input.stopId))
+          throw new ApiError("INVALID_INPUT", { stopId: "탑승지를 확인해 주세요" });
+        if (!localDemo(request) || process.env.NOEL_TEST_PAYMENT_FAIL === "1")
+          throw new ApiError("INVALID_STATE");
+        const closes = p.registeredCount + 1 >= p.recruitmentTarget;
+        const updated = await tx.travelPackage.update({
+          where: { id: p.id },
+          data: {
+            registeredCount: { increment: 1 },
+            ...(closes ? { recruitmentStatus: "closed" } : {}),
+          },
+          include: { festival: true },
+        });
+        const a = await tx.application.create({
+          data: {
+            accountId: user!.id,
+            packageId: p.id,
+            stopId: input.stopId,
+            status:
+              replacement && p.dispatchStatus === "confirmed"
+                ? "balance_due"
+                : closes || replacement
+                  ? "waiting_dispatch"
+                  : "recruiting",
+          },
+        });
+        if (closes)
+          await tx.application.updateMany({
+            where: { packageId: p.id, status: "recruiting" },
+            data: { status: "waiting_dispatch" },
+          });
+        return {
+          applicationId: a.id,
+          status: a.status,
+          payment: payment(a),
+          festival: card(updated),
+        };
+      });
+      return json(result, 201);
+    }
+    if (path.join("/") === "me/applications" && method === "GET") {
+      const rows = await db.application.findMany({ where: { accountId: user!.id } });
+      for (const a of rows) await locked(a.packageId, (tx, p) => reconcile(tx, p));
+      const current = await db.application.findMany({
+        where: { accountId: user!.id },
+        include: { package: { include: { festival: true } } },
+      });
+      return json({ applications: current.map((a) => application(a, a.package)) });
+    }
+    if (path[0] === "demo" && path[1] === "festivals" && path.length === 4 && method === "POST") {
+      if (!localDemo(request)) throw new ApiError("NOT_FOUND");
+      return json(
+        await locked(path[2], async (tx, p) => {
+          const mine = await tx.application.findUnique({
+            where: { accountId_packageId: { accountId: user!.id, packageId: p.id } },
+          });
+          if (!mine || (mine.status === "cancelled" && path[3] !== "refund-complete"))
+            throw new ApiError("FORBIDDEN");
+          if (path[3] === "refund-complete") {
+            const refunded = await tx.application.updateMany({
+              where: { packageId: p.id, status: "cancelled", refund: "requested" },
+              data: { refund: "completed" },
+            });
+            return { completed: refunded.count, testOnly: true };
+          }
+          if (path[3] === "cancel") {
+            const data = await body(request);
+            if (!["dispatch_failed", "not_enough_people"].includes(data.reason))
+              throw new ApiError("INVALID_INPUT");
+            await tx.application.updateMany({
+              where: { packageId: p.id, status: { not: "cancelled" } },
+              data: { status: "cancelled", cancelReason: data.reason, refund: "requested" },
+            });
+            const updated = await tx.travelPackage.update({
+              where: { id: p.id },
+              data: {
+                recruitmentStatus: "cancelled",
+                dispatchStatus: "failed",
+                registeredCount: 0,
+              },
+              include: { festival: true },
+            });
+            return { festival: card(updated), myStatus: "cancelled" };
+          }
+          if (path[3] === "fill") {
+            if (p.recruitmentStatus === "closed")
+              return { festival: card(p), myStatus: "waiting_dispatch" };
+            if (
+              p.recruitmentStatus !== "open" ||
+              !p.recruitmentTarget ||
+              !p.recruitmentDeadline ||
+              p.recruitmentDeadline <= new Date()
+            )
+              throw new ApiError("INVALID_STATE");
+            for (let i = p.registeredCount; i < p.recruitmentTarget; i++) {
+              const a = await tx.account.create({
+                data: {
+                  birthYear: 1990 + (i % 10),
+                  profile: {
+                    gender: "none",
+                    mbti: i % 2 ? "E" : "I",
+                    interests: [interestsForDemo(i)],
+                    avoid: ["any"],
+                    intro: "축제를 함께 즐겨요",
+                  },
+                },
+              });
+              await tx.application.create({
+                data: {
+                  accountId: a.id,
+                  packageId: p.id,
+                  stopId: mine.stopId,
+                  status: "waiting_dispatch",
+                },
+              });
+            }
+            const updated = await tx.travelPackage.update({
+              where: { id: p.id },
+              data: { registeredCount: p.recruitmentTarget, recruitmentStatus: "closed" },
+              include: { festival: true },
+            });
+            await tx.application.updateMany({
+              where: { packageId: p.id, status: "recruiting" },
+              data: { status: "waiting_dispatch" },
+            });
+            return { festival: card(updated), myStatus: "waiting_dispatch" };
+          }
+          if (path[3] === "dispatch") {
+            if (p.recruitmentStatus !== "closed") throw new ApiError("INVALID_STATE");
+            const due = p.balanceDueAt ?? new Date(Date.now() + 86400000);
+            const updated = await tx.travelPackage.update({
+              where: { id: p.id },
+              data: { dispatchStatus: "confirmed", balanceDueAt: due },
+              include: { festival: true },
+            });
+            await tx.application.updateMany({
+              where: { packageId: p.id, status: "waiting_dispatch" },
+              data: { status: "balance_due" },
+            });
+            return { festival: card(updated), myStatus: "balance_due", balanceDueAt: due };
+          }
+          throw new ApiError("NOT_FOUND");
+        }),
+      );
+    }
+    if (path[0] === "me" && path[1] === "applications" && path[2]) {
+      const a = await db.application.findUnique({ where: { id: path[2] } });
+      if (!a) throw new ApiError("NOT_FOUND");
+      if (a.accountId !== user!.id) throw new ApiError("FORBIDDEN");
+      // Expiry is committed separately so an error response cannot roll it back.
+      await locked(a.packageId, (tx, p) => reconcile(tx, p));
+      return json(
+        await locked(a.packageId, async (tx, p) => {
+          const current = await tx.application.findUniqueOrThrow({ where: { id: a.id } });
+          if (path.length === 3 && method === "DELETE") {
+            if (current.cancelReason === "user_cancelled") return application(current, p);
+            if (
+              p.recruitmentStatus !== "open" ||
+              !p.recruitmentDeadline ||
+              p.recruitmentDeadline <= new Date() ||
+              current.status !== "recruiting"
+            )
+              throw new ApiError("INVALID_STATE");
+            const cancelled = await cancel(tx, a.id, "user_cancelled");
+            const updated = await tx.travelPackage.update({
+              where: { id: p.id },
+              data: { registeredCount: { decrement: 1 } },
+              include: { festival: true },
+            });
+            return application(cancelled, updated);
+          }
+          if (path[3] === "balance" && path.length === 4 && method === "POST") {
+            if (current.status === "ticketed") return application(current, p);
+            if (
+              current.status !== "balance_due" ||
+              p.dispatchStatus !== "confirmed" ||
+              !p.balanceDueAt ||
+              p.balanceDueAt <= new Date() ||
+              !localDemo(request) ||
+              process.env.NOEL_TEST_PAYMENT_FAIL === "1"
+            )
+              throw new ApiError("INVALID_STATE");
+            await tx.application.updateMany({
+              where: { packageId: p.id, status: "balance_due" },
+              data: { balancePaid: true },
+            });
+            const riders = await tx.application.findMany({
+              where: { packageId: p.id, status: "balance_due", balancePaid: true },
+              include: { account: true },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            });
+            if (riders.length % 2) {
+              const last = riders.pop()!;
+              await cancel(tx, last.id, "odd_number");
+              await tx.travelPackage.update({
+                where: { id: p.id },
+                data: { registeredCount: { decrement: 1 } },
+              });
+            }
+            const pairs = match(
+              riders.map((r) => ({
+                id: r.id,
+                birthYear: r.account.birthYear,
+                profile: r.account.profile as Profile,
+              })),
+            );
+            for (let i = 0; i < pairs.length; i++) {
+              const seats = [
+                `${Math.floor(i / 2) + 1}${i % 2 ? "C" : "A"}`,
+                `${Math.floor(i / 2) + 1}${i % 2 ? "D" : "B"}`,
+              ];
+              for (let j = 0; j < 2; j++)
+                await tx.application.update({
+                  where: { id: pairs[i][j].id },
+                  data: { status: "ticketed", seat: seats[j], mateSeat: seats[1 - j] },
+                });
+            }
+            return application(await tx.application.findUniqueOrThrow({ where: { id: a.id } }), p);
+          }
+          if (path[3] === "ticket" && path.length === 4 && method === "GET") {
+            if (current.status !== "ticketed") throw new ApiError("INVALID_STATE");
+            return {
+              festival: { title: p.festival.title, date: p.visitDate?.toISOString().slice(0, 10) },
+              meetingPoint: p.outboundOriginStop,
+              departAt: p.outboundDepartureAt,
+              bus: "1호차",
+              seat: {
+                number: current.seat,
+                position: current.seat?.match(/[AD]$/) ? "창가" : "통로",
+              },
+              mateSeat: current.mateSeat,
+              contact: "운영 담당자",
+              tripType: "서울 출발 왕복 패키지",
+              qr: current.ticketReference,
+              ...legs(p),
+            };
+          }
+          throw new ApiError("NOT_FOUND");
+        }),
+      );
+    }
+    throw new ApiError("NOT_FOUND");
+  } catch (error) {
+    const e = error instanceof ApiError ? error : null;
+    const code =
+      e?.code ??
+      ((error as { code?: string })?.code === "P2023"
+        ? "NOT_FOUND"
+        : process.env.NODE_ENV === "production"
+          ? "SERVICE_UNAVAILABLE"
+          : "SERVER_ERROR");
+    return json(
+      {
+        error: {
+          code,
+          message:
+            (
+              {
+                UNAUTHORIZED: "로그인이 필요해요",
+                FORBIDDEN: "내 신청만 볼 수 있어요",
+                INVALID_INPUT: "입력을 확인해 주세요",
+                SERVER_ERROR: "잠시 후 다시 시도해 주세요",
+                SERVICE_UNAVAILABLE: "서비스 준비 중이에요. 잠시 후 다시 시도해 주세요",
+              } as Record<string, string>
+            )[code] ?? code,
+          ...(e?.fields ? { fields: e.fields } : {}),
+        },
+      },
+      code === "SERVICE_UNAVAILABLE" ? 503 : (errorStatus[code] ?? 500),
+    );
+  }
+}
+function interestsForDemo(i: number) {
+  return ["사진", "전시", "카페"][i % 3];
+}
+function json(value: unknown, status = 200) {
+  return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
+}
