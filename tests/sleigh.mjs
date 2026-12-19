@@ -21,7 +21,7 @@ const click = (p, name) => button(p, name).click();
 async function enter(p) {
   await p.goto(origin);
   await p.waitForLoadState("networkidle");
-  await click(p, "버스 소개팅 시작하기");
+  await click(p, "설레는 여행 찾기");
 }
 async function blocked(p, trip = "lights") {
   await p.goto(origin + "/sleigh?trip=" + trip);
