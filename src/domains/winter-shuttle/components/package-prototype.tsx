@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, BusFront, Compass, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MobileBottomSheet } from "@/components/mobile/mobile-controls";
+import { PageHeading, CountProgress, InfoList, InfoRow, Notice } from "@/components/noel/content";
 import { BrandLogo } from "@/components/noel/brand-logo";
 import { MediaCard } from "@/components/noel/media-card";
 import { Badge } from "@/components/ui/badge";
@@ -1193,7 +1194,7 @@ export default function PackagePrototype({
             <>
               <div
                 data-testid="festival-hero"
-                className="relative aspect-3/2 w-full overflow-hidden bg-secondary"
+                className="relative mx-page mt-3 h-32 overflow-hidden rounded-xl bg-secondary"
               >
                 {t.imageKind !== "photo" && (
                   <Image
@@ -1214,39 +1215,62 @@ export default function PackagePrototype({
                   className={t.imageKind === "photo" ? "object-cover" : "object-contain"}
                 />
               </div>
-              <section className="p-section">
-                <h1 className="text-xl font-bold">{t.title}</h1>
-                <p className="mt-2 text-label font-semibold text-primary">{recruitmentLabel(t)}</p>
-                <p className="mt-3 text-2xl font-bold">
-                  {t.price ? money(t.price) : "요금 편성 확인 중"}
-                </p>
-                <p className="mt-1 text-caption text-content-subtle">
-                  1인 왕복 고정가 / 보증금 10,000원 포함 / 입장권 별도
-                </p>
-                <div className="my-5 border-y py-4">
-                  <JourneySchedule trip={t} stop={stop || t.stops[0] || "미확인"} />
-                </div>
-                <p className="text-sm">
-                  {t.ageMin && t.ageMax
-                    ? `참여 연령 ${t.ageMin}~${t.ageMax}세`
-                    : "참여 연령 미확인"}
-                </p>
-                <p className="mt-2 text-sm text-content-subtle">
-                  {t.counts && `차량 정원 ${t.capacity}석 / `}모집 기한{" "}
-                  {t.deadline ? stamp(new Date(t.deadline).toISOString()) : "미확인"}
-                </p>
-                {t.counts && (
-                  <p className="mt-2 text-sm">
-                    남녀 정원이 모두 차면 배차를 요청해요. 좌석은 잔금 납부 후 확정돼요.
-                  </p>
+              <section className="space-y-3 px-page py-3">
+                <PageHeading
+                  title={t.title + "에 함께 가요"}
+                  description={
+                    <>
+                      {departureDate(t.outbound)} / 서울 출발
+                      <br />
+                      {t.location}
+                    </>
+                  }
+                />
+                {t.counts && t.target ? (
+                  <CountProgress
+                    label={recruitmentLabel(t)}
+                    current={t.count}
+                    total={t.target}
+                    description="남녀 정원이 모두 차면 모집을 마감하고 배차를 요청해요."
+                  />
+                ) : (
+                  <Badge variant="pending">{recruitmentLabel(t)}</Badge>
                 )}
-                <div className="mt-5 border-t border-stroke-subtle pt-4 text-sm">
-                  <p className="font-semibold">{t.location}</p>
-                  <p className="mt-1 text-content-subtle">{t.period}</p>
-                  {t.media && (
-                    <p className="mt-2 text-caption text-content-subtle">{t.media.caption}</p>
-                  )}
-                </div>
+                <InfoList>
+                  <InfoRow label="가는 편 출발">{when(t.outbound, t.time)}</InfoRow>
+                  <InfoRow label="오는 편 출발">{when(t.inbound, t.returnTime)}</InfoRow>
+                  <InfoRow label="탑승 거점">
+                    {t.stops.length ? `${t.stops.length}곳 중 신청 시 선택` : "미정"}
+                  </InfoRow>
+                  <InfoRow label="왕복 요금">
+                    {t.price ? (
+                      <>
+                        {money(t.price)}
+                        <Badge variant="secondary">보증금 {money(DEPOSIT)} 포함</Badge>
+                      </>
+                    ) : (
+                      "미정"
+                    )}
+                  </InfoRow>
+                  <InfoRow label="모집 마감">
+                    {t.deadline ? stamp(new Date(t.deadline).toISOString()) : "미정"}
+                  </InfoRow>
+                  <InfoRow label="참여 조건">
+                    {t.ageMin && t.ageMax ? `본인 1명 / 만 ${t.ageMin}~${t.ageMax}세` : "연령 미정"}
+                  </InfoRow>
+                </InfoList>
+                <Notice>
+                  <p>
+                    혼자 한 자리만 신청해요. 희망 거점은 배차 후 확정돼요. 내 썰매를 제출하고 잔금을
+                    내면 좌석을 배정해요.
+                  </p>
+                </Notice>
+                <p className="text-caption text-olive">
+                  오는 편 탑승지 {t.returnStop || "미정"}
+                  <br />
+                  {t.period} / 입장권 별도{t.capacity > 0 && ` / 차량 정원 ${t.capacity}석`}
+                </p>
+                {t.media && <p className="text-caption text-olive">{t.media.caption}</p>}
                 <DomainGuide
                   topic="옆자리 정하는 법"
                   container={frame}
@@ -1717,7 +1741,7 @@ export default function PackagePrototype({
               }
               trigger={
                 <Button
-                  className="h-12 w-full text-base font-semibold"
+                  size="cta"
                   disabled={busy || unavailable}
                   onClick={(e) => {
                     e.preventDefault();
@@ -1875,33 +1899,35 @@ export default function PackagePrototype({
             </MobileBottomSheet>
           </div>
         )}
-        <nav
-          aria-label="하단 탐색"
-          className="grid shrink-0 grid-cols-3 border-t border-stroke-subtle bg-surface pb-safe-bottom"
-        >
-          {[
-            ["explore", "여행 탐색", Compass],
-            ["journey", "내 여정", BusFront],
-            ["tickets", "탑승권", Ticket],
-          ].map(([value, label, Icon]) => {
-            const C = Icon as typeof Ticket;
-            return (
-              <button
-                key={String(value)}
-                onClick={() => {
-                  setLanding(false);
-                  setPreview(null);
-                  nav(String(value));
-                }}
-                aria-current={tab === value ? "page" : undefined}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-caption ${tab === value ? "font-semibold text-primary" : "text-content-subtle"}`}
-              >
-                <C className="size-5" />
-                {String(label)}
-              </button>
-            );
-          })}
-        </nav>
+        {!t && (
+          <nav
+            aria-label="하단 탐색"
+            className="grid shrink-0 grid-cols-3 border-t border-stroke-subtle bg-surface pb-safe-bottom"
+          >
+            {[
+              ["explore", "여행 탐색", Compass],
+              ["journey", "내 여정", BusFront],
+              ["tickets", "탑승권", Ticket],
+            ].map(([value, label, Icon]) => {
+              const C = Icon as typeof Ticket;
+              return (
+                <button
+                  key={String(value)}
+                  onClick={() => {
+                    setLanding(false);
+                    setPreview(null);
+                    nav(String(value));
+                  }}
+                  aria-current={tab === value ? "page" : undefined}
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1 text-caption ${tab === value ? "font-semibold text-primary" : "text-content-subtle"}`}
+                >
+                  <C className="size-5" />
+                  {String(label)}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </div>
   );

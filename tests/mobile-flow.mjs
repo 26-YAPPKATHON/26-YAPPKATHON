@@ -25,7 +25,7 @@ try {
     try {
       assert.equal((await p.goto(origin)).status(), 200);
       await p.waitForLoadState("networkidle");
-      await click("버스 소개팅 시작하기");
+      await click("설레는 여행 찾기");
       await click("Noël, Solo 소개");
       await click("겨울 여행 찾기");
       if (width === 430) {

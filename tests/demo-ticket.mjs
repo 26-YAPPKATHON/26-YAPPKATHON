@@ -22,7 +22,7 @@ try {
     try {
       assert.equal((await p.goto(origin)).status(), 200);
       await p.waitForLoadState("networkidle");
-      await click("버스 소개팅 시작하기");
+      await click("설레는 여행 찾기");
       const initial = p.getByText("남 4/5 여 4/5", { exact: true }).first();
       await initial.waitFor();
       await p
