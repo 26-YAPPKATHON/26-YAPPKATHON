@@ -23,7 +23,7 @@ try {
       await dialog.getByRole("button", { name: "비회원 로그인", exact: true }).click();
     };
     try {
-      await p.goto(origin);
+      await p.goto(origin + "/prototype");
       await click("Noël, Solo 소개");
       await click("겨울 여행 찾기");
       if (width === 430) {

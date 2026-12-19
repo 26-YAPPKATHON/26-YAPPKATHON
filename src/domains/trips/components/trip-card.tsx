@@ -1,5 +1,6 @@
 import { MediaCard } from "@/components/noel/media-card";
 import { Badge } from "@/components/ui/badge";
+import { routes } from "@/lib/routes";
 import type { TripSummary } from "../constants";
 
 const FALLBACK_IMAGE = "/illustrations/winter-clay-snow.webp";
@@ -42,7 +43,7 @@ export function TripCard({ trip }: { trip: TripSummary }) {
 
   return (
     <MediaCard
-      href={`/trips/${trip.id}`}
+      href={routes.trip(trip.id)}
       image={trip.image?.src ?? FALLBACK_IMAGE}
       imageAlt={trip.image?.alt ?? ""}
       title={trip.festival.title}

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { routes } from "@/lib/routes";
 import { DEPARTURE_REGIONS, type DepartureRegion, type TripSummary } from "../constants";
 import { TripCard } from "./trip-card";
 
@@ -51,7 +52,7 @@ function TripListEmpty({ q, region }: { q: string; region: DepartureRegion }) {
       </div>
       {(q || region !== "all") && (
         <Button asChild variant="outline" size="sm">
-          <Link href="/trips">전체 여행 보기</Link>
+          <Link href={routes.trips}>전체 여행 보기</Link>
         </Button>
       )}
     </div>

@@ -20,7 +20,7 @@ try {
     p.on("dialog", (d) => d.accept());
     p.on("pageerror", (e) => console.log(e.message));
     try {
-      await p.goto(origin);
+      await p.goto(origin + "/prototype");
       const initial = p.getByText("남 4/5 여 4/5", { exact: true }).first();
       await initial.waitFor();
       await p

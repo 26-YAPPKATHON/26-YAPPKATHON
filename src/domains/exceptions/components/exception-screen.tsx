@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AppBar, AppFrame, BottomActionBar } from "@/components/noel/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { routes } from "@/lib/routes";
 import {
   DEFAULT_EXCEPTION_PARAMS,
   EXCEPTION_REASONS,
@@ -26,7 +27,7 @@ export function ExceptionScreen({
   trip,
   params,
   refund = null,
-  ctaHref = "/trips",
+  ctaHref = routes.trips,
 }: {
   reason: ExceptionReasonKey;
   trip: ExceptionTrip;

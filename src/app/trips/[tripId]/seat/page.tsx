@@ -10,6 +10,7 @@ import { ORNAMENTS, type BoardingStatus } from "@/domains/boarding/constants";
 import { SeatMap } from "@/domains/boarding/components/seat-map";
 import { SleighTile } from "@/domains/boarding/components/sleigh-tile";
 import { getBoardingPass } from "@/domains/boarding/queries";
+import { routes } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "자동 좌석 배정 결과 · Noël, Solo" };
 
@@ -43,7 +44,7 @@ export default async function SeatPage({ params }: PageProps<"/trips/[tripId]/se
 
   const myTripsLink = (
     <Link
-      href="/"
+      href={routes.me}
       className="rounded-md bg-accent px-3 py-2 text-caption font-medium text-accent-foreground hover:bg-olive-soft"
     >
       나의 여행
@@ -67,7 +68,7 @@ export default async function SeatPage({ params }: PageProps<"/trips/[tripId]/se
         </main>
         <BottomActionBar>
           <Button asChild size="cta">
-            <Link href="/">홈으로 돌아가기</Link>
+            <Link href={routes.trips}>홈으로 돌아가기</Link>
           </Button>
         </BottomActionBar>
       </AppFrame>
@@ -151,7 +152,7 @@ export default async function SeatPage({ params }: PageProps<"/trips/[tripId]/se
       </main>
       <BottomActionBar>
         <Button asChild size="cta">
-          <Link href={`/trips/${pass.tripId}/ticket`}>탑승권 확인</Link>
+          <Link href={routes.ticket(pass.tripId)}>탑승권 확인</Link>
         </Button>
       </BottomActionBar>
     </AppFrame>

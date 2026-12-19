@@ -9,6 +9,7 @@ import { BoardingPointSheet } from "@/domains/boarding/components/boarding-point
 import { TicketCard } from "@/domains/boarding/components/ticket-card";
 import { getBoardingPass } from "@/domains/boarding/queries";
 import { findBoardingPoint } from "@/lib/boarding-points";
+import { routes } from "@/lib/routes";
 
 export const metadata: Metadata = { title: "탑승권 | Noël, Solo" };
 
@@ -20,7 +21,7 @@ export default async function TicketPage({ params }: PageProps<"/trips/[tripId]/
   if (pass.status !== "issued") return <NotIssued pass={pass} />;
 
   const point = findBoardingPoint(pass.boardingPointId);
-  const seatHref = `/trips/${encodeURIComponent(pass.tripId)}/seat`;
+  const seatHref = routes.seat(pass.tripId);
 
   return (
     <AppFrame className="bg-ticket">
@@ -100,7 +101,7 @@ function NotIssued({ pass }: { pass: BoardingPass }) {
   const copy = NOT_ISSUED_COPY[pass.status as Exclude<BoardingStatus, "issued">];
   return (
     <AppFrame>
-      <AppBar title="탑승권" backHref="/" />
+      <AppBar title="탑승권" backHref={routes.me} />
       <main className="flex flex-1 flex-col items-center justify-center gap-3 px-page py-10 text-center">
         <span className="grid size-14 place-items-center rounded-full bg-secondary text-primary">
           <TicketX aria-hidden="true" className="size-7" />
@@ -109,7 +110,7 @@ function NotIssued({ pass }: { pass: BoardingPass }) {
         <h2 className="text-heading text-primary">{copy.title}</h2>
         <p className="text-body break-keep text-muted-foreground">{copy.body}</p>
         <Button asChild size="cta" className="mt-4">
-          <Link href="/">홈으로 가기</Link>
+          <Link href={routes.trips}>홈으로 가기</Link>
         </Button>
       </main>
     </AppFrame>

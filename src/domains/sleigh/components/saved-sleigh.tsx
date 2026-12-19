@@ -81,7 +81,7 @@ export default function SavedSleigh({
   return (
     <main className="mx-auto min-h-dvh max-w-120 bg-surface pb-safe-bottom text-content">
       <header className="flex items-center justify-between px-section py-4">
-        <Link href="/" className="py-2 text-sm">
+        <Link href="/prototype" className="py-2 text-sm">
           ← 내 여정
         </Link>
         <span className="font-bold">Noël, Solo</span>
@@ -102,7 +102,7 @@ export default function SavedSleigh({
           <p className="mt-2 text-sm text-content-subtle">제출한 썰매는 수정할 수 없어요.</p>
           {notice && <p className="mt-1 text-sm text-content-subtle">{notice}</p>}
           <Scene config={saved} />
-          <Link href="/" className="block py-4 text-center font-semibold text-primary">
+          <Link href="/prototype" className="block py-4 text-center font-semibold text-primary">
             내 여정에서 다음 단계 확인
           </Link>
         </section>

@@ -19,7 +19,7 @@ const button = (p, name) => p.getByRole("button", { name, exact: true });
 const click = (p, name) => button(p, name).click();
 // 새 탭은 소개 화면부터 보여 준다. 여행 목록으로 들어간다.
 async function enter(p) {
-  await p.goto(origin);
+  await p.goto(origin + "/prototype");
   await p.waitForLoadState("networkidle");
   await click(p, "버스 소개팅 시작하기");
 }
@@ -29,7 +29,7 @@ async function blocked(p, trip = "lights") {
   assert.equal(await button(p, "썰매 제출하기").count(), 0);
 }
 async function apply(p, title = "담양 산타축제") {
-  await p.goto(origin);
+  await p.goto(origin + "/prototype");
   await p.getByRole("heading", { name: title, exact: true }).first().click();
   await click(p, "참여하기");
   await click(p, "건너뛰기");
@@ -63,7 +63,7 @@ const save = (p) => click(p, "썰매 제출하기");
 const saved = (p) => p.getByRole("heading", { name: "내 썰매를 제출했어요" }).waitFor();
 try {
   const a = await open();
-  await a.goto(origin + "/?panel=preview");
+  await a.goto(origin + "/prototype?panel=preview");
   await click(a, "탑승권");
   await click(a, "확정 후");
   await a.getByText(/화면 미리보기/).waitFor();
@@ -164,7 +164,7 @@ try {
   assert.equal(await label(a), original);
   assert.equal(await button(a, "썰매 제출하기").count(), 0);
   await a.getByText("← 내 여정").click();
-  await a.waitForURL(origin + "/");
+  await a.waitForURL(origin + "/prototype");
   await a.goBack();
   await saved(a);
   assert.equal(await label(a), original);
