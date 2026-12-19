@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CountProgress, InfoList, InfoRow, Notice, PageHeading } from "@/components/noel/content";
 import type { TripDetail, TripStatus } from "../constants";
+import { boardingLabel, TripBoardingSection } from "./trip-boarding";
 
 const FALLBACK_IMAGE = "/illustrations/winter-clay-snow.webp";
 
@@ -49,7 +50,7 @@ const formatPeriod = (start: string, end: string) => {
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
-const pending = (label = "미정") => <Badge variant="pending">{label}</Badge>;
+const pending = (label: string) => <Badge variant="pending">{label}</Badge>;
 
 const STATUS_LABEL: Record<TripStatus, string> = {
   preparing: "모집 준비 중",
@@ -106,7 +107,7 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
           <InfoRow label="버스 출발 시각">
             {outbound.departAt ? formatTime(outbound.departAt) : "배차 후 확정"}
           </InfoRow>
-          <InfoRow label="탑승 거점">{outbound.originStop ?? pending()}</InfoRow>
+          <InfoRow label="탑승 거점">{boardingLabel(trip)}</InfoRow>
           <InfoRow label="예상 비용 · 보증금">
             {trip.fare !== null ? won(trip.fare) : pending("비용 미정")}
             <span aria-hidden>·</span>
@@ -130,6 +131,8 @@ export function TripDetailContent({ trip }: { trip: TripDetail }) {
           <ExternalLink className="size-3" aria-hidden />
         </a>
       </div>
+
+      <TripBoardingSection trip={trip} />
 
       <Notice>
         <p>
