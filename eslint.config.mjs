@@ -37,7 +37,7 @@ const eslintConfig = defineConfig([
           restrict: [
             {
               pattern: "\\[[^\\]]*\\](\\/[^:]*)?$",
-              message: "임의 값 대신 globals.css @theme의 토큰을 쓰세요.",
+              message: "임의 값 대신 globals.css의 토큰(bg-primary 등)을 쓰세요.",
             },
           ],
         },
@@ -45,7 +45,7 @@ const eslintConfig = defineConfig([
     },
   },
 
-  // 의존 방향 (AGENTS.md "코드 원칙")
+  // 의존 방향 (AGENTS.md "폴더")
   // - 도메인은 다른 도메인을 import하지 않는다.
   // - 여러 도메인이 같이 쓰는 코드(src/ 최상위)는 도메인을 import하지 않는다. 도메인을 조합하는 곳은 src/app이다.
   {

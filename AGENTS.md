@@ -13,12 +13,15 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · shadcn/ui (R
 - DB는 Supabase Postgres이고, 접근은 Prisma로만 한다. `@/lib/db`의 `db`를 서버 코드(서버 컴포넌트, 서버 액션, Route Handler)에서만 쓴다. 클라이언트 컴포넌트에서 import하면 빌드가 막힌다(`server-only`).
 - 읽기는 서버 컴포넌트에서, 쓰기는 서버 액션(`"use server"`)으로 한다. 외부에서 호출해야 할 때만 Route Handler(`app/api/.../route.ts`)를 쓴다.
 - 서버 액션은 누구나 호출할 수 있는 공개 엔드포인트다. 입력은 서버에서 다시 검사한다.
-- DB를 읽는 페이지는 `await connection()`(`next/server`)으로 요청 때 렌더링한다. 빌드 때 DB에 접속하지 않게 하기 위해서다.
-- 예시는 `src/domains/memos`와 `src/app/memos`에 있다. 새 도메인도 같은 모양(`queries.ts`, `actions.ts`, `components/`)으로 만든다.
+- DB를 읽는 컴포넌트가 들어가는 페이지는 맨 위에서 `await connection()`(`next/server`)을 호출한다. 빠뜨리면 빌드 때 DB에 접속하려다 실패한다.
+- 환경 변수를 추가하면 `.env.example`에도 이름과 설명을 적는다. 브라우저에 노출되는 `NEXT_PUBLIC_`은 비밀값에 쓰지 않는다.
+- 예시는 `src/domains/memos`와 `src/app/memos`에 있다. 새 도메인도 같은 모양(`queries.ts`, `actions.ts`, `constants.ts`, `components/`)으로 만든다. `"use server"` 파일은 async 함수만 export할 수 있어서, 화면과 서버가 같이 쓰는 값은 `constants.ts`에 둔다.
 
 ## DB 스키마
 
 - 스키마는 `prisma/schema.prisma`에 쓰고, `pnpm db:migrate --name <이름>`으로 마이그레이션을 만든다. 대시보드에서 테이블을 직접 만들거나 고치지 않는다.
+- DB는 팀이 하나를 같이 쓴다. `db:migrate` 전에 반드시 main을 pull해 다른 사람의 마이그레이션을 받는다.
+- Prisma가 DB 초기화(reset)를 물으면 절대 동의하지 않는다. 모든 데이터가 지워진다. 멈추고 팀에 알린다.
 - 새 테이블을 만드는 마이그레이션에는 `ALTER TABLE "<테이블>" ENABLE ROW LEVEL SECURITY;`를 추가한다. Supabase 공개 API로 테이블이 열리지 않게 막는 용도다. Prisma는 영향을 받지 않는다.
 - Prisma 7로 고정한다. 설정 파일은 `prisma7.config.ts`다. Prisma 8 문법이나 설정을 쓰지 않는다.
 - 클라이언트는 `src/generated/prisma`에 생성된다(git에 올리지 않음). `pnpm install` 때 자동 생성되고, 스키마를 바꾸면 `pnpm prisma generate`.
@@ -48,6 +51,8 @@ src/
 ## 작업을 마치기 전에
 
 - `pnpm check`(lint + 포맷 + 타입)가 통과해야 한다. PR에서는 CI가 build까지 확인한다.
+
+<!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
 
