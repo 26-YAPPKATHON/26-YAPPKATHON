@@ -2,8 +2,6 @@ import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
 const origin = process.argv[2] || "http://localhost:3128";
-const local = origin === "http://localhost:3128";
-const room = crypto.randomUUID();
 const errors = [];
 async function open(width = 390) {
   const context = await browser.newContext({
@@ -14,7 +12,6 @@ async function open(width = 390) {
   });
   const p = await context.newPage();
   p.setDefaultTimeout(18000);
-  if (local) await p.context().addCookies([{ name: "sleigh-room", value: room, url: origin }]);
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 }
@@ -23,7 +20,7 @@ const click = (p, name) => button(p, name).click();
 async function blocked(p, trip = "lights") {
   await p.goto(origin + "/sleigh?trip=" + trip);
   await p.getByText("여행 둘러보기", { exact: true }).waitFor();
-  assert.equal(await button(p, "썰매 저장하기").count(), 0);
+  assert.equal(await button(p, "썰매 제출하기").count(), 0);
 }
 async function apply(p, title = "담양 산타축제") {
   await p.goto(origin);
@@ -34,13 +31,9 @@ async function apply(p, title = "담양 산타축제") {
       ? await p.context().newPage()
       : null;
   if (probe) await blocked(probe);
-  await click(p, "사진");
-  await click(p, "다음");
-  await click(p, "E");
-  await p.getByLabel(/짧은 소개/).fill("겨울 풍경을 좋아해요");
-  await p.getByRole("combobox").selectOption("male");
-  await click(p, "다음");
-  await click(p, "탑승지 선택하기");
+  await click(p, "여성");
+  await p.locator("#guest-age").fill("30");
+  await p.getByRole("dialog").getByRole("button", { name: "비회원 로그인", exact: true }).click();
   await p.locator('input[name="pickup"]').first().check();
   await click(p, "다음");
   if (probe) {
@@ -58,9 +51,8 @@ async function apply(p, title = "담양 산타축제") {
   await button(p, "금색 공").waitFor();
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 }
-const save = (p) => click(p, "썰매 저장하기");
-const waiting = (p) => p.getByRole("heading", { name: "같은 일정의 썰매를 기다려요." }).waitFor();
-const matched = (p) => p.getByRole("heading", { name: "두 썰매를 비교했어요" }).waitFor();
+const save = (p) => click(p, "썰매 제출하기");
+const saved = (p) => p.getByRole("heading", { name: "내 썰매를 저장했어요" }).waitFor();
 try {
   const a = await open();
   await a.goto(origin);
@@ -72,7 +64,7 @@ try {
   await a.screenshot({ path: "/tmp/noel-solo-artifacts/2d-before-390.png" });
   await a.getByText("여행 둘러보기").click();
   await apply(a);
-  assert.ok(await button(a, "썰매 저장하기").isDisabled());
+  assert.ok(await button(a, "썰매 제출하기").isDisabled());
   await button(a, "금색 공").tap();
   await click(a, "금색 공");
   await click(a, "솔방울");
@@ -105,94 +97,77 @@ try {
     await a.setViewportSize({ width, height: 844 });
     await a.evaluate(() => window.scrollTo(0, 0));
     assert.equal(await star.getAttribute("transform"), pos);
-    const b = await button(a, "썰매 저장하기").boundingBox();
+    const b = await button(a, "썰매 제출하기").boundingBox();
     assert.ok(b.y + b.height <= 844 && b.height >= 48);
     assert.ok(await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await a.screenshot({ path: `/tmp/noel-solo-artifacts/2d-editor-${width}.png`, fullPage: true });
   }
   await a.setViewportSize({ width: 390, height: 844 });
-  if (!local) {
-    await click(a, "파란 선물");
-    await a.route(
-      "**/sleigh?*",
-      (route) =>
-        route.request().method() === "POST"
-          ? route.fulfill({ status: 503, body: "Unavailable" })
-          : route.continue(),
-      { times: 1 },
-    );
-    await save(a);
-    await a.getByText(/저장하지 못했어요/).waitFor();
-    assert.equal(await star.getAttribute("transform"), pos);
-    const response = a.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().includes("/sleigh?"),
-    );
-    await save(a);
-    const r = await response;
-    assert.deepEqual(r.request().postDataJSON(), [["gold-ball", "pinecone", "blue-present"]]);
-    assert.ok((await r.text()).includes('"score":0.6666666666666666'));
-    console.log("POST", new URL(r.url()).pathname, r.request().postData(), r.status(), 2 / 3);
-    await a.getByText(/장식 유사도 67%/).waitFor();
-    assert.equal(await a.getByRole("img", { name: /장식 썰매/ }).count(), 2);
-    await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-67-390.png", fullPage: true });
-    await click(a, "내 썰매 다시 꾸미기");
-    await click(a, "파란 선물");
-    await click(a, "파란 선물 삭제");
-  }
+  await click(a, "파란 선물");
+  await a.route(
+    "**/sleigh?*",
+    (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 503, body: "Unavailable" })
+        : route.continue(),
+    { times: 1 },
+  );
+  a.once("dialog", (d) => d.dismiss());
   await save(a);
-  if (!local) {
-    await matched(a);
-    await a.getByText(/장식 유사도 100%/).waitFor();
-    await a.screenshot({ path: "/tmp/noel-solo-artifacts/png-result-390.png", fullPage: true });
-    await a.getByText("가상 상대의 썰매").waitFor();
-    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
-    await click(a, "내 썰매 다시 꾸미기");
-    assert.equal(await star.getAttribute("transform"), pos);
-    await star.click();
-    await click(a, "금색 공 삭제");
-    await click(a, "솔방울 위치 조정");
-    await click(a, "솔방울 삭제");
-    await click(a, "파란 선물");
-    await save(a);
-    await a.getByRole("img", { name: "파란 선물, 초록 리본 장식 썰매" }).first().waitFor();
-    await a.reload();
-    await matched(a);
-    await a.getByText(/장식 유사도 50%/).waitFor();
-    await a.getByText(/공통 장식은 ‘파란 선물’/).waitFor();
-    await blocked(await open());
-  } else {
-    await waiting(a);
-    const d = await open(360);
-    await apply(d);
-    await click(d, "금색 공");
-    await save(d);
-    await matched(a);
-    await matched(d);
-    await a.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
-    await a.screenshot({ path: "/tmp/noel-solo-artifacts/2d-result-390.png", fullPage: true });
-    await d.getByRole("img", { name: "금색 공, 솔방울 장식 썰매" }).first().waitFor();
-    const other = await open(430);
-    await apply(other, "대관령눈꽃축제");
-    await click(other, "은색 공");
-    await save(other);
-    await waiting(other);
-    const odd = await open(1280);
-    await apply(odd);
-    await click(odd, "초록 리본");
-    await save(odd);
-    await waiting(odd);
-    await a.reload();
-    await matched(a);
-    await click(odd, "내 썰매 다시 꾸미기");
-    await button(odd, "초록 리본 위치 조정").waitFor();
-  }
+  assert.equal(await star.getAttribute("transform"), pos);
+  a.on("dialog", (d) => d.accept());
+  await save(a);
+  await a.getByText(/저장하지 못했어요/).waitFor();
+  assert.equal(await star.getAttribute("transform"), pos);
+  const other = await a.context().newPage();
+  await other.goto(a.url());
+  await click(other, "은색 공");
+  other.on("dialog", (d) => d.accept());
+  const response = a.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/sleigh?"),
+  );
+  await Promise.all([save(a), save(other)]);
+  const reply = await response;
+  assert.deepEqual(reply.request().postDataJSON(), [["gold-ball", "pinecone", "blue-present"]]);
+  const body = await reply.text();
+  assert.match(body, /"ok":true/);
+  assert.doesNotMatch(body, /score|partner|people|pinecone|silver-ball|0\.666666/);
+  console.log(
+    "POST",
+    new URL(reply.url()).pathname,
+    reply.request().postData(),
+    reply.status(),
+    "ok only",
+  );
+  await saved(a);
+  assert.doesNotMatch(
+    await a.locator("body").innerText(),
+    /유사도|%|상대|공통|비교|순위|매칭|트리/,
+  );
+  assert.equal(await a.getByRole("img", { name: /장식 썰매/ }).count(), 1);
+  await a.screenshot({ path: "/tmp/noel-solo-artifacts/private-390.png", fullPage: true });
+  await saved(other);
+  const label = async (p) => p.getByRole("img", { name: /장식 썰매/ }).getAttribute("aria-label");
+  const original = await label(a);
+  assert.equal(await label(other), original);
+  await other.close();
+  await a.reload();
+  await saved(a);
+  assert.equal(await label(a), original);
+  assert.equal(await button(a, "썰매 제출하기").count(), 0);
+  await a.getByText("← 내 여정").click();
+  await a.waitForURL(origin + "/");
+  await a.goBack();
+  await saved(a);
+  assert.equal(await label(a), original);
+  await blocked(await open());
   await blocked(a, "snow");
   const cancel = await a.context().newPage();
   await cancel.goto(origin);
   await click(cancel, "내 여정");
   await a.goto(origin + "/sleigh?trip=lights");
-  await matched(a);
-  if (!local) await click(a, "내 썰매 다시 꾸미기");
+  await saved(a);
+
   cancel.on("dialog", (d) => d.accept());
   await click(cancel, "신청 취소");
   await a.getByText("여행 둘러보기").waitFor();

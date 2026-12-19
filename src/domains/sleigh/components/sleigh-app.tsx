@@ -5,17 +5,13 @@ import { assets, asset } from "../assets";
 import { validConfig, type Config, type Sticker } from "../constants";
 import Scene, { Artwork } from "./scene";
 export default function Studio({
-  local,
-  initialConfig = [],
   disabled,
   onHang,
 }: {
-  local: boolean;
-  initialConfig?: Config;
   disabled: boolean;
   onHang: (config: Config) => void;
 }) {
-  const [config, setConfig] = useState(initialConfig),
+  const [config, setConfig] = useState<Config>([]),
     [selected, setSelected] = useState("");
   function attach(id: string) {
     if (!config.some((s) => s.id === id)) {
@@ -82,9 +78,7 @@ export default function Studio({
         })}
       </div>
       <p className="px-section py-2 text-caption text-content-subtle">
-        {local
-          ? "저장하면 같은 여행의 썰매와 익명으로 비교해요."
-          : "저장하면 가상 상대와 매칭을 체험할 수 있어요."}
+        이 브라우저에 저장돼요. 제출하면 수정할 수 없어요.
       </p>
       <div className="sticky bottom-0 bg-surface px-section pt-2 pb-safe-bottom">
         <Button
@@ -92,7 +86,7 @@ export default function Studio({
           disabled={disabled || !validConfig(config)}
           onClick={() => onHang(config)}
         >
-          썰매 저장하기
+          썰매 제출하기
         </Button>
       </div>
     </section>

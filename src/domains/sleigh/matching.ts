@@ -1,4 +1,9 @@
 import { validConfig, type Config } from "./constants";
+export const samples: Config[] = [
+  ["gold-ball", "pinecone"],
+  ["blue-present", "green-bow"],
+  ["gingerbread", "silver-ball"],
+].map((ids) => ids.map((id, i) => ({ id, x: 155 + 90 * i, y: 150 })));
 export type MatchInput = { id: string; config: Config };
 // Replace this adapter when an internal model contract is available. No network or personal data.
 export interface MatchingAdapter {

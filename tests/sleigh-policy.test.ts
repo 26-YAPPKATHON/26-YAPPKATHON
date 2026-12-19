@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { samples, validConfig, common } from "../src/domains/sleigh/constants";
-import { demoAdapter, similarity, sampleMatch } from "../src/domains/sleigh/matching";
+import { validConfig } from "../src/domains/sleigh/constants";
+import { samples, demoAdapter, similarity, sampleMatch } from "../src/domains/sleigh/matching";
 import { sleighEntry } from "../src/domains/winter-shuttle/sleigh-access";
 import type { PackageView } from "../src/domains/winter-shuttle/package-client";
 
 test("신청한 왕복 일정과 유효한 본인 신청만 허용한다", () => {
   const entry = {
     id: "a",
+    user: "owner",
     trip: "one",
     deposit: "PAID",
     state: "ACTIVE",
@@ -16,6 +17,7 @@ test("신청한 왕복 일정과 유효한 본인 신청만 허용한다", () =>
   };
   const view = {
     loggedIn: true,
+    user: "owner",
     mode: "LOCAL_TEST",
     trips: [
       { id: "one", status: "OPEN" },
@@ -27,6 +29,7 @@ test("신청한 왕복 일정과 유효한 본인 신청만 허용한다", () =>
   assert.equal(sleighEntry(view, "two"), undefined);
   for (const patch of [
     { loggedIn: false },
+    { user: "other" },
     { entries: [] },
     { mode: "API" },
     { trips: [{ id: "one", status: "CANCELLED" }] },
@@ -49,7 +52,6 @@ test("신청한 왕복 일정과 유효한 본인 신청만 허용한다", () =>
 test("저장한 선택에 따라 상대가 달라지고 홀수 한 명은 대기한다", () => {
   for (const config of samples) assert.deepEqual(sampleMatch(config, samples).partner, config);
   assert.equal(demoAdapter.pair(samples.map((config, i) => ({ id: String(i), config }))).length, 1);
-  assert.equal(common(samples[1], samples[2]), "서로 다른 장식을 골랐어요.");
   assert.equal(
     similarity(
       samples[0],
@@ -65,12 +67,13 @@ test("저장한 선택에 따라 상대가 달라지고 홀수 한 명은 대기
 });
 
 test("서버 체험은 등록된 장식의 교집합과 합집합만 비교한다", async () => {
-  const { previewMatch } = await import("../src/domains/sleigh/actions");
+  const { submitSleigh } = await import("../src/domains/sleigh/actions");
   const a = samples[0],
     b = [...a, samples[1][0]];
   assert.equal(similarity(a, b), 2 / 3);
   assert.equal(similarity(b, a), 2 / 3);
-  assert.equal((await previewMatch(b.map((s) => s.id))).score, 2 / 3);
+  assert.equal(sampleMatch(b, samples).score, 2 / 3);
+  assert.deepEqual(await submitSleigh(b.map((s) => s.id)), { ok: true });
   for (const ids of [
     ["gold-ball", "gold-ball"],
     ["star"],
@@ -79,7 +82,7 @@ test("서버 체험은 등록된 장식의 교집합과 합집합만 비교한�
     [],
     { score: 1 },
   ])
-    await assert.rejects(previewMatch(ids));
+    await assert.rejects(submitSleigh(ids));
   for (const invalid of [
     [...a, a[0]],
     ...[
@@ -92,7 +95,7 @@ test("서버 체험은 등록된 장식의 교집합과 합집합만 비교한�
       { gender: "male" },
     ].map((extra) => [{ ...a[0], ...extra }]),
   ]) {
-    await assert.rejects(previewMatch(invalid));
+    await assert.rejects(submitSleigh(invalid));
     assert.throws(() => similarity(invalid, a));
   }
 });
