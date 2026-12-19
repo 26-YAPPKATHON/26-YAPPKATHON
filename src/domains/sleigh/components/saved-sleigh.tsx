@@ -22,6 +22,7 @@ export default function SavedSleigh({
   const key = submissionKey(trip, entry);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
     [saved, setSaved] = useState<Config | null | undefined>();
   useEffect(() => {
     let active = true;
@@ -66,7 +67,7 @@ export default function SavedSleigh({
           ({ id, x, y }, i) => id !== config[i].id || x !== config[i].x || y !== config[i].y,
         )
       )
-        setError("이미 제출한 썰매를 보여 드려요.");
+        setNotice("이미 제출한 썰매를 보여 드려요.");
       const channel = new BroadcastChannel(key);
       channel.postMessage("saved");
       channel.close();
@@ -97,8 +98,9 @@ export default function SavedSleigh({
         <Studio remote={!!remoteSubmission} disabled={busy} onHang={hang} />
       ) : (
         <section className="px-section">
-          <h1 className="text-xl font-bold">내 썰매를 저장했어요</h1>
+          <h1 className="text-xl font-bold">내 썰매를 제출했어요</h1>
           <p className="mt-2 text-sm text-content-subtle">제출한 썰매는 수정할 수 없어요.</p>
+          {notice && <p className="mt-1 text-sm text-content-subtle">{notice}</p>}
           <Scene config={saved} />
         </section>
       )}

@@ -52,7 +52,7 @@ async function apply(p, title = "담양 산타축제") {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 }
 const save = (p) => click(p, "썰매 제출하기");
-const saved = (p) => p.getByRole("heading", { name: "내 썰매를 저장했어요" }).waitFor();
+const saved = (p) => p.getByRole("heading", { name: "내 썰매를 제출했어요" }).waitFor();
 try {
   const a = await open();
   await a.goto(origin);
