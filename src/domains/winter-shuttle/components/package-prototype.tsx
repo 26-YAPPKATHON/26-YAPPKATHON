@@ -1,4 +1,5 @@
 "use client";
+import { Intro } from "./intro";
 import Scene from "@/components/sleigh/scene";
 import type { Config } from "@/lib/sleigh-config";
 import Studio from "@/components/sleigh/sleigh-app";
@@ -927,6 +928,17 @@ export default function PackagePrototype({
       }
     } else await action({ kind: "ops", trip: selected, operation });
   };
+  if (landing)
+    return (
+      <Intro
+        trip={trips.find((t) => t.status === "OPEN" && t.count < t.target && scheduleValid(t))}
+        browse={() => nav("explore")}
+        open={(id) => {
+          setLanding(false);
+          void open(id);
+        }}
+      />
+    );
   if (t && stage === "studio" && !mine && canJoin) {
     const proceed = () => setStage(data?.guest ? "stop" : "guest");
     return (
@@ -1077,35 +1089,7 @@ export default function PackagePrototype({
               {message}
             </p>
           )}
-          {landing ? (
-            <section className="p-section py-10">
-              <p className="text-sm font-semibold text-primary">Noël, Solo</p>
-              <h1 className="mt-4 text-3xl leading-snug font-bold">
-                혼자 고른 여행,
-                <br />
-                옆자리에서 시작되는 인사
-              </h1>
-              <Image
-                src="/illustrations/winter-clay.webp"
-                width={360}
-                height={220}
-                alt="겨울 셔틀과 눈 쌓인 전나무"
-                className="my-6 h-52 w-full object-contain"
-              />
-              <p className="leading-relaxed text-content-subtle">
-                운영팀이 준비한 서울 출발 왕복 셔틀에 본인 한 자리만 신청해요. 축제를 함께
-                둘러보거나 각자 시간을 보내도 좋아요.
-              </p>
-              <Button className="mt-6 w-full" onClick={() => nav("explore")}>
-                겨울 여행 찾기
-              </Button>
-              <DomainGuide
-                topic="옆자리 정하는 법"
-                container={frame}
-                className="mt-5 text-sm underline"
-              />
-            </section>
-          ) : operator ? (
+          {operator ? (
             <section className="p-section">
               <h1 className="mt-5 text-xl font-bold">분리된 운영 테스트</h1>
               <p className="my-3 text-sm text-content-subtle">
