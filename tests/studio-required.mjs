@@ -14,6 +14,7 @@ try {
   assert.equal((await p.goto(url + "/?decorate=market")).status(), 200);
   await button("완성하고 신청하기").waitFor();
   assert.ok(await button("완성하고 신청하기").isDisabled());
+  await p.waitForLoadState("networkidle");
   if (process.env.CAPTURE_DIR)
     await p.screenshot({ path: process.env.CAPTURE_DIR + "/required-360.png" });
   await p.evaluate(() => {
