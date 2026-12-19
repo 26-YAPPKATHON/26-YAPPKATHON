@@ -1,4 +1,5 @@
 "use client";
+import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import {
@@ -34,6 +35,7 @@ export function MobileBottomSheet({
   open,
   onOpenChange,
   footer,
+  back,
 }: {
   container: HTMLElement | null;
   trigger: ReactNode;
@@ -42,6 +44,7 @@ export function MobileBottomSheet({
   children: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  back?: () => void;
   footer?: ReactNode;
 }) {
   return (
@@ -50,11 +53,29 @@ export function MobileBottomSheet({
       <SheetContent
         container={container}
         side="bottom"
-        className="absolute max-h-3/4 rounded-t-2xl pb-safe-bottom"
+        showCloseButton={!back}
+        className={
+          back
+            ? "absolute h-full gap-3 pb-safe-bottom"
+            : "absolute max-h-3/4 rounded-t-2xl pb-safe-bottom"
+        }
       >
-        <SheetHeader>
+        <SheetHeader
+          className={back ? "h-app-bar shrink-0 flex-row items-center border-b px-page" : undefined}
+        >
+          {back && (
+            <button
+              aria-label="이전"
+              className="-ml-2 grid size-11 place-items-center"
+              onClick={back}
+            >
+              <ChevronLeft />
+            </button>
+          )}
           <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{description}</SheetDescription>
+          <SheetDescription className={back ? "sr-only" : undefined}>
+            {description}
+          </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-section pb-6">
           {children}

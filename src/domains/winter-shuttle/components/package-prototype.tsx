@@ -425,6 +425,7 @@ export default function PackagePrototype({
     [detail, setDetail] = useState<ApiFestival | null>(null),
     [liveEntries, setLiveEntries] = useState<ApiApplication[]>([]),
     [liveTicket, setLiveTicket] = useState<ApiTicket | null>(null);
+  const [agreed, setAgreed] = useState(false);
   const [failedDeposit, setFailedDeposit] = useState(false);
   const [seatTrip, setSeatTrip] = useState("");
   const [ready, setReady] = useState(false);
@@ -742,6 +743,7 @@ export default function PackagePrototype({
     />
   );
   const start = async () => {
+    setAgreed(false);
     setFailedDeposit(false);
     if (mine) {
       nav("journey");
@@ -1657,6 +1659,7 @@ export default function PackagePrototype({
           <div className="shrink-0 border-t border-stroke-subtle bg-surface px-section py-3">
             <MobileBottomSheet
               container={frame}
+              back={stage === "stop" || stage === "payment" ? () => history.back() : undefined}
               open={!!stage}
               onOpenChange={(open) => {
                 if (!open) setStage("");
@@ -1665,7 +1668,7 @@ export default function PackagePrototype({
                 stage === "guest"
                   ? "비회원 로그인"
                   : stage === "stop"
-                    ? "어디서 탑승할까요?"
+                    ? "신청하기"
                     : "본인 한 자리 신청"
               }
               description={
@@ -1690,8 +1693,8 @@ export default function PackagePrototype({
               footer={
                 stage !== "guest" && (
                   <Button
-                    disabled={busy || !!blocked || (stage === "payment" && !stop)}
-                    className="h-12 w-full text-base font-semibold"
+                    disabled={busy || !!blocked || !stop || (stage === "stop" && !agreed)}
+                    size="cta"
                     onClick={() => {
                       if (stage === "stop") {
                         if (!stop) setMessage("탑승 거점을 골라 주세요.");
@@ -1706,7 +1709,7 @@ export default function PackagePrototype({
                       ? failedDeposit
                         ? "보증금 결제 다시 시도"
                         : "보증금 10,000원 결제 체험"
-                      : "다음"}
+                      : "보증금 결제하기"}
                   </Button>
                 )
               }
@@ -1715,10 +1718,20 @@ export default function PackagePrototype({
                 guestForm
               ) : stage === "stop" ? (
                 <>
-                  <h2 tabIndex={-1} ref={stageTitle} className="mb-4 font-bold">
-                    {t.title}
+                  <h2
+                    tabIndex={-1}
+                    ref={stageTitle}
+                    className="text-xl font-bold text-primary outline-none"
+                  >
+                    {t.title}에 함께 가요
                   </h2>
-                  <JourneySchedule trip={t} stop={stop || "거점 선택"} />
+                  <p className="mt-1 text-sm text-olive">
+                    {departureDate(t.outbound)} / 서울 출발 / 본인 1명
+                  </p>
+                  <h3 className="mt-3 font-bold">어디에서 탈까요?</h3>
+                  <p className="mt-2 text-caption text-olive">
+                    확정 위치와 시각은 배차 후 알려 드려요.
+                  </p>
                   {blocked && (
                     <p role="alert" className="mt-4 text-sm text-destructive">
                       {blocked}
@@ -1727,18 +1740,16 @@ export default function PackagePrototype({
                       </Button>
                     </p>
                   )}
-                  <button className="mt-3 min-h-11 text-sm underline" onClick={() => setStage("")}>
-                    이전
-                  </button>
-                  <div className="mt-4">
+                  <div className="mt-2 space-y-2">
                     {t.stops.map((point) => (
                       <label
                         key={point}
-                        className="flex min-h-12 items-center gap-3 border-b text-sm"
+                        className="flex min-h-11 items-center gap-3 rounded-xl border bg-card px-4 text-sm has-checked:border-olive has-checked:shadow-xs"
                       >
                         <input
                           type="radio"
                           name="pickup"
+                          className="size-4 accent-olive"
                           value={point}
                           checked={stop === point}
                           onChange={() => setStop(point)}
@@ -1747,10 +1758,44 @@ export default function PackagePrototype({
                       </label>
                     ))}
                   </div>
-                  <p className="mt-4 text-caption text-content-subtle">
-                    고른 곳은 희망 거점이에요. 배차 후 확정 위치와 시각을 알려 드려요. 거점 변경 시
-                    먼저 동의를 구해요.
-                  </p>
+                  <h3 className="mt-3 font-bold">결제</h3>
+                  <dl className="divide-y text-sm text-olive">
+                    <div className="flex justify-between py-2">
+                      <dt>보증금 (지금)</dt>
+                      <dd>{money(DEPOSIT)}</dd>
+                    </div>
+                    <div className="flex justify-between py-2">
+                      <dt>잔금 (배차 후)</dt>
+                      <dd>{money(t.price - DEPOSIT)}</dd>
+                    </div>
+                  </dl>
+                  <div className="rounded-2xl bg-secondary p-4 text-sm">
+                    <strong>결제 전에 확인해 주세요</strong>
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-caption">
+                      <li>왕복 {money(t.price)}에 보증금이 포함돼요.</li>
+                      <li>
+                        가는 편 {when(t.outbound, t.time)}
+                        <br />
+                        오는 편 {when(t.inbound, t.returnTime)}
+                      </li>
+                      <li>보증금 결제 순으로 참여가 확정돼요. 실제 청구는 없어요.</li>
+                      <li>
+                        {readDraft(t.id).complete
+                          ? "결제하면 썰매가 제출돼 수정할 수 없어요."
+                          : "잔금을 내기 전 내 여정에서 썰매를 제출해 주세요."}
+                      </li>
+                      <li>거점 변경 시 동의를 구해요. 배차 실패 시 전액 환불을 요청해요.</li>
+                    </ul>
+                  </div>
+                  <label className="mt-2 flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-olive"
+                      checked={agreed}
+                      onChange={(e) => setAgreed(e.target.checked)}
+                    />
+                    위 내용을 확인했어요
+                  </label>
                 </>
               ) : (
                 <>
@@ -1786,9 +1831,6 @@ export default function PackagePrototype({
                       결제 실패 체험
                     </button>
                   )}
-                  <button className="mt-4 ml-4 text-sm underline" onClick={() => setStage("stop")}>
-                    이전
-                  </button>
                 </>
               )}
               {message && (

@@ -54,6 +54,7 @@ try {
         await button("파란 선물 위치 조정").getAttribute("transform"),
         "translate(205 151)",
       );
+      await p.waitForTimeout(300);
       if (width === 390 && process.env.CAPTURE_DIR)
         await p.screenshot({ path: process.env.CAPTURE_DIR + "/studio-390.png" });
       await click(width === 360 ? "건너뛰기" : "완성하고 신청하기");
@@ -63,20 +64,28 @@ try {
       if (width !== 430) await login(width === 360 ? 19 : 30);
       if (width === 360) {
         await dialog.getByText(/만 20~39세/).waitFor();
-        assert.ok(await button("다음").isDisabled());
+        assert.ok(await button("보증금 결제하기").isDisabled());
         await click("다른 여행 보기");
         await card.waitFor();
       } else {
         const pickup = p.locator('input[name="pickup"]').last();
         await pickup.check();
-        await click("다음");
+        await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+        await p.waitForTimeout(300);
+        if (width === 390 && process.env.CAPTURE_DIR)
+          await p.screenshot({ path: process.env.CAPTURE_DIR + "/application-390.png" });
+        await click("보증금 결제하기");
         await button("보증금 10,000원 결제 체험").waitFor();
         await p.reload();
         await dialog.getByText("서울역 15번 출구", { exact: false }).first().waitFor();
         await p.goBack();
         await pickup.waitFor();
         assert.ok(await pickup.isChecked());
-        await click("다음");
+        await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+        await p.waitForTimeout(300);
+        if (width === 390 && process.env.CAPTURE_DIR)
+          await p.screenshot({ path: process.env.CAPTURE_DIR + "/application-390.png" });
+        await click("보증금 결제하기");
         await click("결제 실패 체험");
         await p.getByText("남 4/5 여 4/5", { exact: true }).first().waitFor();
         await click("보증금 결제 다시 시도");

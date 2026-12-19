@@ -38,7 +38,8 @@ try {
         .getByRole("button", { name: "비회원 로그인", exact: true })
         .click();
       await p.locator('input[name="pickup"]').first().check();
-      await click("다음");
+      await p.getByRole("checkbox", { name: "위 내용을 확인했어요" }).check();
+      await click("보증금 결제하기");
       await click("보증금 10,000원 결제 체험");
       const joined = p.getByText(gender === "남성" ? "남 마감 여 4/5" : "남 4/5 여 마감", {
         exact: true,
