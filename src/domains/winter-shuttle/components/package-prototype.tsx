@@ -2,6 +2,7 @@
 import Studio from "@/components/sleigh/sleigh-app";
 import { readDraft, saveDraft } from "@/lib/sleigh-draft";
 import { GuestForm, guestDescription } from "./guest-form";
+import { RudolphRide } from "./rudolph-ride";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -1498,6 +1499,10 @@ export default function PackagePrototype({
                                 {submitted.includes(e.id) ? "내 썰매 보기" : "내 썰매 꾸미기"}
                               </a>
                             </Button>
+                          )}
+                          {e.seat && <RudolphRide matched variant="flight" />}
+                          {e.state === "EXCLUDED" && (
+                            <RudolphRide matched={false} variant="flight" />
                           )}
                         </div>
                         <div className="my-4 border-y py-4">
