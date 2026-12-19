@@ -102,6 +102,9 @@ export default function SavedSleigh({
           <p className="mt-2 text-sm text-content-subtle">제출한 썰매는 수정할 수 없어요.</p>
           {notice && <p className="mt-1 text-sm text-content-subtle">{notice}</p>}
           <Scene config={saved} />
+          <Link href="/" className="block py-4 text-center font-semibold text-primary">
+            내 여정에서 다음 단계 확인
+          </Link>
         </section>
       )}
       <p role="status" className="px-section text-sm text-destructive">
