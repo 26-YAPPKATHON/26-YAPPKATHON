@@ -111,7 +111,7 @@ function allOrders(size: number): number[][] {
 }
 
 // 2+2 좌석에서 커플마다 한 줄의 왼쪽(A·B) 또는 오른쪽(C·D)을 쓴다. 여성이 창가(A·D)에 앉는다.
-function seatsFor(index: number) {
+export function seatsFor(index: number) {
   const row = Math.floor(index / 2) + 1;
   if (index % 2 === 0) {
     return { womanSeat: `${row}A`, manSeat: `${row}B` };

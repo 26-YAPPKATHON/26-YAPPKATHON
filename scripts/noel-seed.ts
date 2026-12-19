@@ -23,7 +23,7 @@ async function main() {
     },
   });
   const rows = [];
-  for (const target of [2, 4, 6])
+  for (const target of process.argv.includes("--ten") ? [10] : [2, 4, 6])
     rows.push(
       await db.travelPackage.create({
         data: {
@@ -41,7 +41,7 @@ async function main() {
           returnArrivalAt: date(20, 12),
           roundTripFareKrw: 40000,
           recruitmentTarget: target,
-          capacity: 8,
+          capacity: Math.max(8, target),
           recruitmentDeadline: date(17, 0),
           stops: [{ id: "stop-seoul", name: "서울역" }],
         },

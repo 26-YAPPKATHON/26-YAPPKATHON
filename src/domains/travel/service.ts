@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import type { Prisma, TravelPackage, Festival, Application } from "@/generated/prisma/client";
 import { ApiError, profileInput, type Profile } from "./validation";
 import { ownSleigh, submittedPairs } from "./sleigh";
-import { match } from "./matching";
+import { seatsFor } from "@/lib/couples";
+import { validConfig } from "@/lib/sleigh-config";
 import { errorStatus } from "./constants";
 type Tx = Prisma.TransactionClient;
 const withRiders = {
@@ -559,54 +560,47 @@ export async function handle(request: Request, path: string[]): Promise<Response
               process.env.NOEL_TEST_PAYMENT_FAIL === "1"
             )
               throw new ApiError("INVALID_STATE");
-            await tx.application.updateMany({
-              where: { packageId: p.id, status: "balance_due" },
-              data: { balancePaid: true },
-            });
             const riders = await tx.application.findMany({
-              where: { packageId: p.id, status: "balance_due", balancePaid: true },
+              where: {
+                packageId: p.id,
+                status: "balance_due",
+                depositPaid: true,
+                refund: null,
+                cancelReason: null,
+                seat: null,
+              },
               include: { account: true, sleigh: true },
               orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             });
-            if (riders.length % 2) {
-              const last = riders.pop()!;
-              await cancel(tx, last.id, "odd_number");
-              await tx.travelPackage.update({
-                where: { id: p.id },
-                data: { registeredCount: { decrement: 1 } },
-              });
+            const mine = riders.find((r) => r.id === current.id);
+            if (!mine || !validConfig(mine.sleigh?.decorations))
+              throw new ApiError("SLEIGH_REQUIRED");
+            const pairs = submittedPairs(riders);
+            if (!mine.balancePaid) {
+              await tx.application.update({ where: { id: mine.id }, data: { balancePaid: true } });
+              mine.balancePaid = true;
             }
-            const submitted = submittedPairs(riders);
-            if (submitted) {
-              for (const c of submitted) {
-                await tx.application.update({
-                  where: { id: c.womanId },
-                  data: { status: "ticketed", seat: c.womanSeat, mateSeat: c.manSeat },
-                });
-                await tx.application.update({
-                  where: { id: c.manId },
-                  data: { status: "ticketed", seat: c.manSeat, mateSeat: c.womanSeat },
-                });
-              }
-            } else {
-              const pairs = match(
-                riders.map((r) => ({
-                  id: r.id,
-                  birthYear: r.account.birthYear,
-                  profile: r.account.profile as Profile,
-                })),
-              );
-              for (let i = 0; i < pairs.length; i++) {
-                const seats = [
-                  `${Math.floor(i / 2) + 1}${i % 2 ? "C" : "A"}`,
-                  `${Math.floor(i / 2) + 1}${i % 2 ? "D" : "B"}`,
-                ];
-                for (let j = 0; j < 2; j++)
-                  await tx.application.update({
-                    where: { id: pairs[i][j].id },
-                    data: { status: "ticketed", seat: seats[j], mateSeat: seats[1 - j] },
-                  });
-              }
+            const paid = new Set(riders.filter((r) => r.balancePaid).map((r) => r.id));
+            const issued = await tx.application.findMany({
+              where: { packageId: p.id, seat: { not: null } },
+              select: { seat: true, mateSeat: true },
+            });
+            const occupied = new Set(issued.flatMap((r) => [r.seat, r.mateSeat]));
+            const free = Array.from({ length: Math.floor((p.capacity ?? 0) / 2) }, (_, i) =>
+              seatsFor(i),
+            ).filter((c) => !occupied.has(c.womanSeat) && !occupied.has(c.manSeat));
+            for (const [i, c] of pairs.entries()) {
+              if (!paid.has(c.womanId) || !paid.has(c.manId)) continue;
+              if (!free[i]) throw new ApiError("INVALID_STATE");
+              const { womanSeat, manSeat } = free[i];
+              await tx.application.update({
+                where: { id: c.womanId },
+                data: { status: "ticketed", seat: womanSeat, mateSeat: manSeat },
+              });
+              await tx.application.update({
+                where: { id: c.manId },
+                data: { status: "ticketed", seat: manSeat, mateSeat: womanSeat },
+              });
             }
             return application(await tx.application.findUniqueOrThrow({ where: { id: a.id } }), p);
           }
@@ -652,6 +646,7 @@ export async function handle(request: Request, path: string[]): Promise<Response
                 UNAUTHORIZED: "로그인이 필요해요",
                 FORBIDDEN: "내 신청만 볼 수 있어요",
                 INVALID_INPUT: "입력을 확인해 주세요",
+                SLEIGH_REQUIRED: "내 썰매를 먼저 꾸미고 제출해 주세요.",
                 SERVER_ERROR: "잠시 후 다시 시도해 주세요",
                 SERVICE_UNAVAILABLE: "서비스 준비 중이에요. 잠시 후 다시 시도해 주세요",
               } as Record<string, string>
